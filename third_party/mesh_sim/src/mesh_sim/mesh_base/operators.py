@@ -124,20 +124,20 @@ def operator_dirac_relative(
     3d triangle mesh (as described by "A Dirac Operator for Extrinsic
     Shape Analysis" [Liu, Jacobson, and Crane. 2017]).
 
-    From Liu & Crane:
+    From Liu & Crane
         See `https://www.dgp.toronto.edu/projects/dirac/`
         See `https://www.cs.jhu.edu/~misha/ReadingSeminar/Papers/Crane11.pdf`
         See `https://github.com/alecjacobson/gptoolbox/blob/master/mesh/dirac_operator.m`
 
-    And from `Surface Networks`:
+    And from `Surface Networks`
         See `https://arxiv.org/abs/1705.10819`
         See `https://github.com/jiangzhongshi/SurfaceNetworks/blob/dev/src/utils/mesh.py#L35`
 
     Parameters
     ----------
-    v_s : np.ndarray
+    v_s  np.ndarray
         The mesh vertices coordinates.
-    v2f : scipy.sparse.csc_matrix
+    v2f  scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
 
     Returns
@@ -282,9 +282,9 @@ def mass_matrix__vertex_lumped(
 
     Parameters
     ----------
-    v_s : np.ndarray
+    v_s  np.ndarray
         The mesh vertices coordinates.
-    v2f : scipy.sparse.csc_matrix
+    v2f  scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
 
     Returns
@@ -313,11 +313,11 @@ def compute_hks(evals: ArrayLike, evecs: ArrayLike, scales: ArrayLike) -> ArrayL
 
     Parameters
     ----------
-    evals : ArrayLike
+    evals  ArrayLike
         The eigenvalues of shape (K,).
-    evecs : ArrayLike
+    evecs  ArrayLike
         The eigenvector values of shape (V, K) values.
-    scales : ArrayLike
+    scales  ArrayLike
         The time scales of shape (S,).
 
     Returns
@@ -372,7 +372,7 @@ def compute_eigen(
             if fail_count > 3:
                 raise ValueError("failed to compute eigendecomp")
             fail_count += 1
-            print("--- decomp failed; adding eps ===> count: " + str(fail_count))
+            print("--- decomp failed, adding eps ===> count " + str(fail_count))
             L = L + scipy.sparse.identity(L.shape[0]) * (eps * 10**fail_count)
 
     return evals, evecs

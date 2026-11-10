@@ -1,8 +1,8 @@
 # Full test-set evaluation — HodgeMoE-v · hodgemoe_v_best_ep380.pth
 
-- Checkpoint: `checkpoints/hodgemoe_v_best_ep380.pth` (epoch 380, SHA-256 `3752dc70a101f23c…`)
-- Config: `config_v.toml` · modes `v` · precision **bf16** · 3,023,962 parameters
-- Test cases: **200** (official AirFRANS `full` split, fixed `__s0` meshes)
+- Checkpoint `checkpoints/hodgemoe_v_best_ep380.pth` (epoch 380, SHA-256 `3752dc70a101f23c…`)
+- Config `config_v.toml` · modes `v` · precision **bf16** · 3,023,962 parameters
+- Test cases **200** (official AirFRANS `full` split, fixed `__s0` meshes)
 
 ## Overall
 
@@ -10,7 +10,7 @@
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **0.0300** | 0.0280 | 0.0383 | 0.9983 | 0.00140 | 0.00164 | 0.0225 | 0.99988 | 0.0322 |
 
-rel-L2 and R² are per-case values in physical units, averaged over the 4 fields and the test cases. Volume / Surf are the AirFRANS-native MSE of fields normalised by the global training std, on non-wall / wall vertices. C_L is the mesh-native pressure-integral lift (see README: about twice the physical AirFRANS lift; compare only like with like).
+Per-field relative L2 and R² are evaluated in physical units. The aggregate is the mean over the four fields. Volume and Surface use the training-set target standard deviations and the non-wall and wall vertices, respectively. C_L uses the wall-band pressure integral described in [Results](../../README.md). Its values are approximately twice the lift coefficients computed by the AirFRANS library.
 
 ## Per field
 
@@ -30,7 +30,7 @@ rel-L2 and R² are per-case values in physical units, averaged over the 4 fields
 | 5–10° | 61 | 0.0256 | 0.0215 | 0.0532 | 0.0203 |
 | ≥ 10° | 38 | 0.0309 | 0.0280 | 0.0599 | 0.0243 |
 
-## Worst 10 cases
+## Ten cases with the highest mean relative L2
 
 | Case | U∞ (m/s) | AoA (°) | rel-L2 | abs C_L error | figure |
 |---|---:|---:|---:|---:|---|
@@ -45,7 +45,7 @@ rel-L2 and R² are per-case values in physical units, averaged over the 4 fields
 | `airFoil2D_SST_70.291_2.396_6.998_5.692_7.274` | 70.3 | 2.40 | 0.0433 | 0.0206 | [png](qual/airFoil2D_SST_70.291_2.396_6.998_5.692_7.274.png) |
 | `airFoil2D_SST_70.228_11.772_6.988_2.903_7.517` | 70.2 | 11.77 | 0.0432 | 0.0773 | [png](qual/airFoil2D_SST_70.228_11.772_6.988_2.903_7.517.png) |
 
-## Best 5 cases
+## Five cases with the lowest mean relative L2
 
 | Case | U∞ (m/s) | AoA (°) | rel-L2 | abs C_L error | figure |
 |---|---:|---:|---:|---:|---|
@@ -57,6 +57,6 @@ rel-L2 and R² are per-case values in physical units, averaged over the 4 fields
 
 ## Files
 
-- `per_case.csv`: every metric for every case · `summary.json`: this page as data
-- `test_metrics.npz`, `cl_native.npz`: same layout as `scripts/run_eval.sh` (readable by `source/shared/check_metrics.py`)
-- `fig/overview.png`, `fig/per_field_box.png` · `qual/<case>.png`: one figure per test case
+- `per_case.csv` every metric for every case · `summary.json` this page as data
+- `test_metrics.npz`, `cl_native.npz` same layout as `scripts/run_eval.sh` (readable by `source/shared/check_metrics.py`)
+- `fig/overview.png`, `fig/per_field_box.png` · `qual/<case>.png` one figure per test case

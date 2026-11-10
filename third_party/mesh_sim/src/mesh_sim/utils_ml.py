@@ -231,9 +231,9 @@ def extract_mesh_features(
 
     Parameters
     ----------
-    mesh : MeshSignedIncidenceMatrices
+    mesh  MeshSignedIncidenceMatrices
         A mesh represented by a `MeshSignedIncidenceMatrices` instance.
-    mode : str
+    mode  str
         Type of features to return. Supports {'vertex', 'normals', 'neighbors'}
     """
     FEATS = ["coords", "normals", "areas"]

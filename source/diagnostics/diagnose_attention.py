@@ -1,27 +1,6 @@
 #!/usr/bin/env python
-"""Is v57_gated_hodge_vef actually using its attention, or is it a point-wise model with extra steps?
-
-Only ONE component of v57_gated_hodge_vef mixes information across vertices: the softmax MHA inside each expert
-(8 experts x 2 blocks). Embedding, Fourier features, gate and decoder are all per-vertex — the
-decoder's cross-field attention runs over the 4 field tokens WITHIN a vertex. So if the MHA does
-nothing, v57_gated_hodge_vef is a pointwise MLP.
-
-Two direct tests on a trained checkpoint:
-
-  1. SUBSET CONSISTENCY — predict a vertex with the whole mesh, then with a random subset that
-     contains it, down to that vertex ALONE. A pointwise model gives the same answer every time; a
-     model that uses context does not. (v57_gated_hodge_vef is a point transformer, so it accepts any vertex subset —
-     no mesh tensors are needed for a forward pass.)
-
-  2. ATTENTION ABLATION — skip the attention sub-layer at inference (keep the residual, so the block
-     becomes LN->FFN only) and measure the damage on the real metric.
-
-Verdict: if predictions survive a single-vertex forward and attention ablation barely hurts, the
-model is effectively pointwise and its SDF/normal inputs are doing the geometric work.
-
-  python diagnostics/diagnose_attention.py --ckpt runs/v57_gated_hodge_vef/..._ckpt_380.pth --stats runs/v57_gated_hodge_vef/airfrans_norm_stats.npz
-"""
-# __deployment_path_bootstrap__  (self-contained: only the deployment root and shared/)
+"""Prediction changes under vertex subsampling and expert-attention ablation."""
+# __deployment_path_bootstrap__  (self-contained only the deployment root and shared/)
 import os as _o, sys as _s, glob as _g
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -93,18 +72,18 @@ def main():
             with torch.no_grad():
                 sub = model(x[:, idx]).float()[0][:probes.size]
             dev_rel[f].append(float(((sub - full[probes]).abs() / scale).mean()))
-        # the extreme: each probe vertex entirely alone
+        # the extreme each probe vertex entirely alone
         with torch.no_grad():
             alone = torch.cat([model(x[:, [p]]).float()[0] for p in probes[:32]], 0)
         dev_single.append(float(((alone - full[probes[:32]]).abs() / scale).mean()))
 
     print(f"v57_gated_hodge_vef attention diagnostics — {len(names)} test meshes, {args.probes} probes each")
     print(f"   checkpoint {_o.path.basename(args.ckpt)}\n")
-    print("[1] SUBSET CONSISTENCY  (deviation at the SAME vertex when context is removed,")
-    print("    in units of that field's own std across the mesh; 0 = perfectly point-wise)")
+    print("[1] SUBSET CONSISTENCY  (deviation at the sampled vertex when context is removed,")
+    print("    in units of that field's own std across the mesh, 0 = unchanged prediction)")
     for f in fracs:
-        print(f"      context = {f*100:5.0f}% of vertices : {np.mean(dev_rel[f]):.4f}")
-    print(f"      context = ONE vertex        : {np.mean(dev_single):.4f}")
+        print(f"      context = {f*100:5.0f}% of vertices  {np.mean(dev_rel[f]):.4f}")
+    print(f"      context = one vertex         {np.mean(dev_single):.4f}")
 
     # ── 2. attention ablation ─────────────────────────────────────────────────────────────
     import arch.experts as moe_mod
@@ -128,14 +107,14 @@ def main():
     e_on = field_err(orig)
     e_off = field_err(no_attn)
     moe_mod.VanillaTransformerBlock.forward = orig
-    print("\n[2] ATTENTION ABLATION  (skip the MHA sub-layer at inference; z-scored rel-L2)")
-    print(f"      attention ON  : {e_on:.4f}")
-    print(f"      attention OFF : {e_off:.4f}   ({e_off/max(e_on,1e-9):.1f}x worse)")
+    print("\n[2] ATTENTION ABLATION  (skip the MHA sub-layer at inference, z-scored rel-L2)")
+    print(f"      attention ON   {e_on:.4f}")
+    print(f"      attention OFF  {e_off:.4f}   (error ratio {e_off/max(e_on,1e-9):.1f})")
 
-    verdict = ("EFFECTIVELY POINT-WISE — context removal barely changes the prediction"
+    verdict = ("Single-vertex deviation below 0.05 and attention-ablation error below 1.5 times the reference"
                if np.mean(dev_single) < 0.05 and e_off < 1.5 * e_on else
-               "USES CROSS-VERTEX CONTEXT — predictions depend on which other vertices are present")
-    print(f"\nVERDICT: {verdict}")
+               "Single-vertex deviation at least 0.05 or attention-ablation error at least 1.5 times the reference")
+    print(f"\nThreshold comparison {verdict}")
 
     out = args.out or _o.path.join(_o.path.dirname(args.ckpt), "attention_diagnostics.json")
     json.dump(dict(ckpt=_o.path.basename(args.ckpt), n_meshes=len(names),

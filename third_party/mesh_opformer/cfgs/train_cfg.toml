@@ -115,7 +115,7 @@ reg_type = "activations"
 _lambda = 1e-5
 
 [wandb]
-WANDB_MODE = "online" # Options: 'online', 'offline' ,'disabled'
+WANDB_MODE = "online" # Options 'online', 'offline' ,'disabled'
 name = "experiment-name"
 
 [wandb.init]

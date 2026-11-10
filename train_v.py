@@ -2,9 +2,9 @@
 # ========================================================================================
 # TRAINING ENTRY POINT, bf16   —   python train_v.py --variant v --out runs/train_v/
 # ========================================================================================
-"""Launcher for the bf16 trainer; implementation in `source/cases/v/trainer.py`.
+"""Launcher for the bf16 trainer, implementation in `source/cases/v/trainer.py`.
 
-`train.py` is the fp32 entry point and is unchanged: it trains the recipe that produced
+`train.py` is the fp32 entry point and is unchanged it trains the recipe that produced
 `hodgemoe_vef_best_ep400.pth`. This one runs the same loop with the forward passes under
 bf16 autocast, which is the recipe that produced `hodgemoe_v_best_ep380.pth`.
 

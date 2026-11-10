@@ -5,7 +5,7 @@
 #!/usr/bin/env python
 # __deployment_path_bootstrap__
 # The original case-based layout globbed every sibling case dir onto sys.path (a monorepo
-# convenience). This deployment is self-contained: only its own root and shared/ are needed.
+# convenience). This deployment is self-contained only its own root and shared/ are needed.
 import os as _o, sys as _s
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -17,14 +17,14 @@ for _d in (_o.path.join(_ROOT, "source", "shared"), _o.path.join(_ROOT, "source"
 """
 MESH-NATIVE lift coefficient C_L / rho_L — NO interpolation to the raw ~177k CFD nodes.
 
-The lift coefficient is integrated over the MODEL'S OWN airfoil wall nodes:
+The lift coefficient is integrated over the MODEL'S OWN airfoil wall nodes
   C_L = ( basis(aoa) @ sum_edges p_edge * n_edge * L_edge )[1] / (0.5 * v^2)
-(pressure integral over the airfoil surface, rotated to the lift direction; the viscous / wall-shear
+(pressure integral over the airfoil surface, rotated to the lift direction, the viscous / wall-shear
 term is omitted — it is <1% of lift, as the AirFRANS paper notes). Computed identically for the
 predicted and the (interpolated-onto-the-mesh) true pressure, so it is a self-consistent own-grid
 metric. Reports C_L relative L2 and Spearman rho_L over the test set.
 
-Validation: also computes the library's TRUE C_L (af.Simulation.force_coefficient, on the raw mesh)
+Validation also computes the library's TRUE C_L (af.Simulation.force_coefficient, on the raw mesh)
 and reports its Spearman correlation with our mesh-native TRUE C_L — a high value confirms the
 mesh-native pressure integral captures lift correctly.
 
@@ -47,7 +47,7 @@ from variants import fill_args_or_exit, check_pairing_or_exit
 
 _DEPLOY_ROOT = _ROOT
 
-# Was a hardcoded absolute path; now read from cfg["data"]["data_root"] in main() below
+# Was a hardcoded absolute path, now read from cfg["data"]["data_root"] in main() below
 # (--cfg_path is required, so this is always overwritten before use).
 RAW_ROOT = None
 
@@ -91,7 +91,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", default=None,
                     help="release variant from variants.toml (e.g. v, vef). Supplies the paths "
-                         "left out below; an explicit value always wins.")
+                         "left out below, an explicit value always wins.")
     ap.add_argument("--cfg_path", default=None); ap.add_argument("--ckpt", default=None)
     ap.add_argument("--stats", default=None); ap.add_argument("--out", default="./eval_cl_native/")
     ap.add_argument("--validate", type=int, default=30, help="N cases to cross-check vs library true C_L")
@@ -108,7 +108,7 @@ def main():
     has_pool = lambda b: os.path.isfile(os.path.join(pool_dir, os.path.splitext(b)[0] + "__s0.npz"))
     test_names = [os.path.splitext(b)[0] for b in split["test"] if has_pool(b)]
     test_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in test_names]
-    print(f"mesh-native C_L: {len(test_names)} test samples (own-grid, no 177k interp)")
+    print(f"mesh-native C_L {len(test_names)} test samples (own-grid, no 177k interp)")
 
     st = np.load(args.stats); fm, fs = st["feat_mean"], st["feat_std"]; tm, ts = st["target_mean"], st["target_std"]
     ds = AirfransDataset(
@@ -152,14 +152,14 @@ def main():
     relL2 = float(np.linalg.norm(cl_true - cl_pred) / (np.linalg.norm(cl_true) + 1e-12))
     rho_L = spearman(cl_true, cl_pred)
     print("\n── MESH-NATIVE force metrics (own grid, no 177k interpolation) ──")
-    print(f"  C_L relative L2 : {relL2:.4f}   [lower=better]")
-    print(f"  rho_L (Spearman): {rho_L:.4f}   [higher=better]")
+    print(f"  C_L relative L2  {relL2:.4f}   [lower=better]")
+    print(f"  rho_L (Spearman) {rho_L:.4f}   [higher=better]")
     if cl_lib:
         cl_lib = np.array(cl_lib); ok = ~np.isnan(cl_lib)
         if ok.sum() > 3:
             val = spearman(cl_true[:len(cl_lib)][ok], cl_lib[ok])
             print(f"  [validation] mesh-native TRUE vs library TRUE C_L Spearman = {val:.4f} "
-                  f"(n={int(ok.sum())}; ~1.0 confirms the pressure integral captures lift)")
+                  f"(n={int(ok.sum())}, ~1.0 confirms the pressure integral captures lift)")
     np.savez(os.path.join(args.out, "cl_native.npz"), cl_true=cl_true, cl_pred=cl_pred, relL2=relL2, rho_L=rho_L)
     print(f"Saved -> {os.path.join(args.out, 'cl_native.npz')}")
 

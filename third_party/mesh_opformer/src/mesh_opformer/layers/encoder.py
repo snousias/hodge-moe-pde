@@ -18,7 +18,7 @@ from .other import (
 class MeshHodgeFormerEncoder(nn.Module):
     """
     The `MeshHodgeFormerEncoder` or Mesh Hodge Transformer is made up of stacked
-    layers that consist of:
+    layers that consist of
 
       * mesh multi-head attention based on hodge attention layers
       * feed-forward layers
@@ -38,26 +38,26 @@ class MeshHodgeFormerEncoder(nn.Module):
         """
         Parameters
         ----------
-        embed_layer : nn.Module
+        embed_layer  nn.Module
             A module to embed input features.
-        hodge_layer : nn.Module
+        hodge_layer  nn.Module
             A module of instance of `MeshHodgeFormerLayer` class.
-        basic_layer : nn.Module | None
+        basic_layer  nn.Module | None
             A module of instance of `VanillaTransformerLayer` class.
-        N : int
+        N  int
             Number of layers.
-        modes : Tuple[str]
+        modes  Tuple[str]
             Mesh elements 'v', 'e' or 'f' on which the layer will operate.
-        layer_layout : str
+        layer_layout  str
             How the hodge laplace, hodge dirac and basic layers are interleaved.
-            Expected input is a nested formatted string of the form:
+            Expected input is a nested formatted string of the form
 
                                 "\(\d+:\d+e?\):\d+e?"
 
             The string defines two ratios. One betweemn the hodge laplace and hodge
             dirac layers, and one between these and the basic layers.
 
-            For example:
+            For example
             - (2:1e):1e means 2 hodge laplace layers, followed by 1 dirac layer
             followed by 1 basic layer.
             - (4:1e):1e means 4 hodge laplace layers, followed by 1 dirac layer
@@ -74,7 +74,7 @@ class MeshHodgeFormerEncoder(nn.Module):
         if laplace_layer is not None:
             self.laplace_layers = clones(laplace_layer, self.N_h)
 
-        # if dirac_layer is not None:
+        # if dirac_layer is not None
         #     self.dirac_layers = clones(dirac_layer, self.N_d)
 
         # Initialize norm layers
@@ -82,7 +82,7 @@ class MeshHodgeFormerEncoder(nn.Module):
         self.e_norm = nn.LayerNorm(laplace_layer.d_e) if "e" in modes else nn.Identity()
         self.f_norm = nn.LayerNorm(laplace_layer.d_f) if "f" in modes else nn.Identity()
 
-        # Add vanilla transformer layers
+        # Add transformer layers
         b_no_ops = clones(NoOperation(), self.N_b)
 
         if basic_layer is None:
@@ -101,32 +101,32 @@ class MeshHodgeFormerEncoder(nn.Module):
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (v, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (e, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge features as tensor of shape (f, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator taking vertices to edges.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator taking edges to faces.
-        v_idx : torch.Tensor
+        v_idx  torch.Tensor
             Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-        e_idx : torch.Tensor
+        e_idx  torch.Tensor
             Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-        f_idx : torch.Tensor
+        f_idx  torch.Tensor
             Indices indicating a local face neighborhood as tensor of shape (k, k_f).
-        mask : torch.Tensor
+        mask  torch.Tensor
             A mask to be applied on the attention matrix.
 
         Returns
         -------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node embeddings.
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge embeddings.
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge embeddings.
         """
         x_v, x_e, x_f = self.embed_layer(x_v, x_e, x_f, d_0, d_1)
@@ -172,17 +172,17 @@ class MeshHodgeFormerLayer(nn.Module):
         """
         Parameters
         ----------
-        v_size : int
+        v_size  int
             The vertices output size.
-        e_size : int
+        e_size  int
             The edges output size.
-        mesh_attn : nn.Module
+        mesh_attn  nn.Module
             A self-attention module.
-        feed_forward : nn.Module
+        feed_forward  nn.Module
             A feed forward module.
-        dropout : float
+        dropout  float
             Dropout probability during training.
-        modes : Tuple[str]
+        modes  Tuple[str]
             The mesh elements 'v', 'e' or 'f' on which attention operations
             will be defined.
         """
@@ -218,32 +218,32 @@ class MeshHodgeFormerLayer(nn.Module):
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (v, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (e, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge features as tensor of shape (f, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator taking vertices to edges.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator taking edges to faces.
-        v_idx : torch.Tensor
+        v_idx  torch.Tensor
             Indices indicating a local vertex neighborhood as tensor of shape (v, k_v).
-        e_idx : torch.Tensor
+        e_idx  torch.Tensor
             Indices indicating a local edge neighborhood as tensor of shape (v, k_e).
-        f_idx : torch.Tensor
+        f_idx  torch.Tensor
             Indices indicating a local face neighborhood as tensor of shape (v, k_f).
-        mask : torch.Tensor
+        mask  torch.Tensor
             A mask to be applied on the attention matrix.
 
         Returns
         -------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node embeddings.
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge embeddings.
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge embeddings.
         """
         x_v, x_e, x_f = self.norm_res_triple(
@@ -273,11 +273,11 @@ class SublayerResidualSingleInput(nn.Module):
     This class represents a module that implements residual
     connection along with Layer Normalization.
 
-    NOTE: The layer follows the so-called pre-Normalization
+    NOTE The layer follows the so-called pre-Normalization
     convention, where normalization is performed before the
     input features go into the sublayer.
 
-    More here:
+    More here
 
     `On Layer Normalization in the Transformer Architecture`
     `https://arxiv.org/pdf/2002.04745`
@@ -287,9 +287,9 @@ class SublayerResidualSingleInput(nn.Module):
         """
         Parameters
         ----------
-        size : int
+        size  int
             The layer size to apply the LayerNorm.
-        dropout : float
+        dropout  float
             Dropout probability.
         """
         super(SublayerResidualSingleInput, self).__init__()
@@ -302,9 +302,9 @@ class SublayerResidualSingleInput(nn.Module):
 
         Parameters
         ----------
-        x : torch.Tensor
+        x  torch.Tensor
             Input tensor.
-        sublayer : Callable
+        sublayer  Callable
             A callable that receives and outputs a torch tensor.
         """
         return x + self.dropout(sublayer(self.norm(x), *args))
@@ -315,11 +315,11 @@ class SublayerResidualTripleInput(nn.Module):
     This class represents a module that implements residual
     connetion along with Layer Normalization.
 
-    NOTE: The layer follows the so-called pre-Normalization
+    NOTE The layer follows the so-called pre-Normalization
     convention, where normalization is performed before the
     input features go into the sublayer.
 
-    More here:
+    More here
 
     `On Layer Normalization in the Transformer Architecture`
     `https://arxiv.org/pdf/2002.04745`
@@ -331,15 +331,15 @@ class SublayerResidualTripleInput(nn.Module):
         """
         Parameters
         ----------
-        d_v : int
+        d_v  int
             Dimensionality of vertex embeddings.
-        d_e : int
+        d_e  int
             Dimensionality of edge embeddings.
-        d_f : int
+        d_f  int
             Dimensionality of face embeddings.
-        dropout : float
+        dropout  float
             Dropout probability.
-        modes : Tuple[str]
+        modes  Tuple[str]
             The mesh elements 'v', 'e' or 'f' on which attention operations
             will be defined.
         """
@@ -370,23 +370,23 @@ class SublayerResidualTripleInput(nn.Module):
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (n, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (m, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Face features as tensor of shape (k, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator from edges to vertices.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator from faces to edges.
-        v_idx : torch.Tensor
+        v_idx  torch.Tensor
             Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-        e_idx : torch.Tensor
+        e_idx  torch.Tensor
             Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-        f_idx : torch.Tensor
+        f_idx  torch.Tensor
             Indices indicating a local face neighborhood as tensor of shape (k, k_f).
-        sublayer : Callable
+        sublayer  Callable
             A callable that receives and outputs a torch tensor.
         """
         _x_v = self.v_norm(x_v)

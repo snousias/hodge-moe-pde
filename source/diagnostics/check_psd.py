@@ -1,4 +1,4 @@
-# __deployment_path_bootstrap__  (self-contained: only the deployment root and shared/)
+# __deployment_path_bootstrap__  (self-contained only the deployment root and shared/)
 import os as _o, sys as _s, glob as _g
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -12,7 +12,7 @@ from paths import resolve_data_paths as _resolve_data_paths
 """Empirically check the SPD claim of the v34_2 Hodge stars on a real test mesh.
 
 Captures the actual inputs of each PSD-Hodge layer with a forward hook, re-assembles the
-sparse star as a DENSE matrix, and reports: symmetry, extremal eigenvalues of the star,
+sparse star as a DENSE matrix, and reports symmetry, extremal eigenvalues of the star,
 and the spectrum of the assembled L_v = *0^-1 d0^T *1 d0.
 """
 import json, argparse
@@ -105,17 +105,17 @@ def main():
         dev = next(attn.parameters()).device
         v_phi_inv = attn.v_phi_inv(x_v.to(dev)).view(b, -1, h, p).transpose(1, 2).detach().cpu()
         e_phi = attn.e_phi(x_e.to(dev)).view(b, -1, h, p).transpose(1, 2).detach().cpu()
-        print(f"\nlayer {li}:  N_v={x_v.shape[1]}  N_e={x_e.shape[1]}  "
+        print(f"\nlayer {li}  N_v={x_v.shape[1]}  N_e={x_e.shape[1]}  "
               f"window_v={v_idx.shape[1]} window_e={e_idx.shape[1]}")
-        for head in range(1):                       # head 0 is representative; all share the form
+        for head in range(1):                       # head 0 is representative, all share the form
             S1, W1, b1 = dense_star(e_phi, e_idx, attn.e_log_sigma.detach().cpu(),
                                     attn.e_theta_beta.detach().cpu(), head)
             S0, W0, b0 = dense_star(v_phi_inv, v_idx, attn.v_log_sigma.detach().cpu(),
                                     attn.v_theta_beta.detach().cpu(), head)
-            print(f"  head {head}:  beta_edge={b1:.4f}  beta_vert={b0:.4f}")
+            print(f"  head {head}  beta_edge={b1:.4f}  beta_vert={b0:.4f}")
             report("star_1 (edge)", S1)
             report("star_0inv (vertex)", S0)
-            # support symmetry actually used by the kernel
+            # Symmetry of the effective kernel support.
             print(f"  {'W_edge support sym':24s} err={float((W1 - W1.T).abs().max()):.3e}")
             print(f"  {'W_vert support sym':24s} err={float((W0 - W0.T).abs().max()):.3e}")
             # assembled L_v = *0^-1 d0^T *1 d0

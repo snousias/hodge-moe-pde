@@ -3,7 +3,7 @@
 #
 #   bash datasets/download.sh            # from any directory
 #
-# Dataset page: https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans (ODbL)
+# Dataset page https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans (ODbL)
 set -euo pipefail
 
 BASE="https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans/resolve/main"
@@ -29,5 +29,5 @@ done
 rm SHA256SUMS
 
 n=$(find processed_augmented -maxdepth 1 -type f | wc -l)
-echo "processed_augmented/: $n files (expected 6601)"
+echo "processed_augmented/ $n files (expected 6601)"
 [ "$n" -eq 6601 ]

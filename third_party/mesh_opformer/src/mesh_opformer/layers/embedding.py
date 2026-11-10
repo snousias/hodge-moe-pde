@@ -22,17 +22,17 @@ class LinearEmbedding(nn.Module):
 
         Parameters
         ----------
-        v_in : int
+        v_in  int
             Input dimensionality of vertex features.
-        e_in : int
+        e_in  int
             Input dimensionality of edge features.
-        f_in : int
+        f_in  int
             Input dimensionality of face features.
-        d_v : int
+        d_v  int
             Dimensionality of vertex embeddings.
-        d_e : int
+        d_e  int
             Dimensionality of edge embeddings.
-        d_f : int
+        d_f  int
             Dimensionality of face embeddings.
         """
         super(LinearEmbedding, self).__init__()
@@ -70,17 +70,17 @@ class NeighborEmbedding(nn.Module):
 
         Parameters
         ----------
-        v_in : int
+        v_in  int
             Input dimensionality of vertex features.
-        e_in : int
+        e_in  int
             Input dimensionality of edge features.
-        f_in : int
+        f_in  int
             Input dimensionality of face features.
-        d_v : int
+        d_v  int
             Dimensionality of vertex embeddings.
-        d_e : int
+        d_e  int
             Dimensionality of edge embeddings.
-        d_f : int
+        d_f  int
             Dimensionality of face embeddings.
         """
         super(NeighborEmbedding, self).__init__()
@@ -108,26 +108,26 @@ class NeighborEmbedding(nn.Module):
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (v, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (e, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge features as tensor of shape (f, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator taking vertices to edges.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator taking edges to faces.
-        mask : torch.Tensor
+        mask  torch.Tensor
             A mask to be applied on the attention matrix.
 
         Returns
         -------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node embeddings.
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge embeddings.
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Edge embeddings.
         """
         x_v_dual = apply_adjacency(x_v, d_0, normalize=True, renorm=True)
@@ -155,13 +155,13 @@ def apply_laplacian(
 
     Parameters
     ----------
-    x : torch.Tensor
+    x  torch.Tensor
         Features as tensor of shape (n, d) where n the number
         of vertices or edges and the input dimensionality.
-    d : torch.Tensor
+    d  torch.Tensor
         Incidence matrix `(m, n)` as a boundary operator taking e.g.
         `n` vertices or edges to `m` edges or faces respectively.
-    normalized : bool
+    normalized  bool
         Whether to normalize the laplacian.
 
     Returns
@@ -199,10 +199,10 @@ def apply_adjacency(
 
     Parameters
     ----------
-    x : torch.Tensor
+    x  torch.Tensor
         Features as tensor of shape (n, d) where n the number
         of vertices or edges and the input dimensionality.
-    d : torch.Tensor
+    d  torch.Tensor
         Incidence matrix `(m, n)` as a boundary operator taking e.g.
         `n` vertices or edges to `m` edges or faces respectively.
 

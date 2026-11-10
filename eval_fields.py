@@ -2,7 +2,7 @@
 # ========================================================================================
 # EVALUATION ENTRY POINT   —   field metrics + qualitative figures
 # ========================================================================================
-"""Launcher only; implementation in `evaluation/fields.py`."""
+"""Launcher only, implementation in `evaluation/fields.py`."""
 import os as _o, sys as _s
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 for _d in (_o.path.join(_ROOT, "source", "shared"), _o.path.join(_ROOT, "source"), _ROOT):

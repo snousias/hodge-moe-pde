@@ -1,16 +1,10 @@
-"""
-interpolate_fields — carried over from the parent research repo's v13_mesh.py, trimmed to just
-this one function. The rest of that file (build_v13_mesh, an earlier isotropic MeshLab remesher
-superseded by v16_mesh.py's anisotropic boundary-layer one) is not used by this pipeline and
-pulled in a dependency (`dataset_airfrans_v12._order_airfoil_loop`) this deployment doesn't
-otherwise need — dropped rather than vendored for no reason.
-"""
+"""Interpolate simulation fields using linear interpolation and a nearest-neighbour fallback."""
 import numpy as np
 from scipy.interpolate import griddata
 
 
 def interpolate_fields(pos, vals, V):
-    """vals: (N, C) per raw point -> (M, C) at mesh vertices V (linear + nearest fill)."""
+    """vals (N, C) per raw point -> (M, C) at mesh vertices V (linear + nearest fill)."""
     out = griddata(pos, vals, V, method="linear")
     if out.ndim == 1:
         out = out[:, None]

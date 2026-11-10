@@ -1,33 +1,13 @@
-# ========================================================================================
-# DATA ENTRY POINT
-#   AirfransV39Dataset(...)  — the only class training/ and evaluation/ construct
-# ========================================================================================
+# AirfransV39Dataset supplies training and evaluation data.
 #!/usr/bin/env python
-"""
-v33 dataset — SELF-CONTAINED (consolidated).
+"""AirFRANS working meshes, normalized features and targets, and cached geometry.
 
-This flattens the full v13→v14→v16→v18_3→v18_6→v22_geodesic inheritance chain into
-ONE file so v33 imports nothing from sibling case dirs (previously it reached across
-into cases/v18_6, cases/v18_3, cases/v14, ... via the sys.path bootstrap). Behaviour is
-byte-for-byte the same as `AirfransV22GeodesicDataset` was for v33; only the packaging
-changed. It depends solely on the stable packages (mesh_sim, mesh_opformer,
-mesh_opformer_geodesic).
+Each vertex has 9 input channels two position coordinates, barycentric dual area, two inlet
+velocity components, signed distance to the airfoil, two wall-normal components, and a wall
+indicator.
 
-What it does (the v33 data pipeline):
-  * DATA: v18_3 augmented mesh POOL (K=8 gmsh anisotropic-BL meshes per airfoil). Train
-    picks a RANDOM pool mesh per __getitem__; test uses the fixed s0 mesh.
-  * INPUTS (v_in=8): positions(2) + per-vertex dual AREA(1) + x_feat(5)=[inlet_u,inlet_v,
-    SDF,n_x,n_y].
-  * TARGETS: freestream non-dim (u/U∞, p/U∞², ν_t/U∞) THEN per-field z-score. Eval decodes
-    with redim_targets.
-  * GEOMETRY: geodesic-ring stratified neighbourhoods (window 128, hops=8) built on the
-    unit-topology mesh; optional metric (length-weighted) Laplacian via
-    extract_kw["laplacian_weight"] ∈ {unit,length,inv_length,sqrt_length}. Cached per mesh.
-
-ROBUSTNESS: the geometry-cache loader is self-healing — a corrupt/truncated .npz (e.g. a
-partial write left by a disk-full crash) is caught, deleted, and rebuilt, instead of
-crashing the DataLoader worker (which is what happened after the earlier out-of-space event).
-"""
+Neighbour lists are computed once for each mesh and reused during training and evaluation.
+Training samples one mesh from each case's pool, evaluation uses the s0 mesh."""
 import os
 import zlib
 import glob
@@ -45,15 +25,13 @@ from mesh_opformer_geodesic import (extract_geodesic_ring_neighborhoods,
                                     extract_metric_ring_neighborhoods, length_weighted_incidence)
 try:  # opt-in fused C geodesic BFS+select (mesh_bfs_c, option 6). Default OFF -> Python path unchanged.
     from mesh_bfs_c import extract_geodesic_ring_neighborhoods_fast as _extract_geodesic_fast_c
-except Exception:  # package not built -> silently fall back to the reference extractor
+except Exception:  # optional package unavailable, use the Python extractor
     _extract_geodesic_fast_c = None
 
 
 def _select_geodesic_extractor(gk):
-    """Pick the geodesic-ring extractor. Returns the fused C fast path iff opted-in via config
-    ``[dataset...geodesic] fast_c = true`` OR env ``MESH_BFS_C=1``; else the reference Python/graphblas
-    extractor. Both return the identical dict format. NOTE: switching the flag only affects cache
-    MISSES — clear the .geo cache dir to rebuild existing meshes with the other path."""
+    """Select the optional C extractor when available and requested by fast_c or MESH_BFS_C.
+    Otherwise return the Python hop-ring extractor. Existing geometry caches are reused."""
     use_fast = bool(gk.get("fast_c", False)) or os.environ.get("MESH_BFS_C") == "1"
     if use_fast and _extract_geodesic_fast_c is not None:
         return _extract_geodesic_fast_c
@@ -67,9 +45,8 @@ except Exception:
 
 
 def _select_metric_extractor(gk):
-    """Fast C metric extractor iff opted-in (config `fast_c=true` or env MESH_BFS_C=1), else the
-    reference Python one. Both give identical ring histograms; the far-ring sub-sample differs only in
-    which members (any subset of an over-quota band is valid)."""
+    """Select the optional C distance-ring extractor when available and requested.
+    Otherwise return the Python distance-ring extractor."""
     use_fast = bool(gk.get("fast_c", False)) or os.environ.get("MESH_BFS_C") == "1"
     if use_fast and _extract_metric_fast_c is not None:
         return _extract_metric_fast_c
@@ -103,13 +80,7 @@ def redim_targets(y_nd, U):
     return out
 
 
-# ── ν_t target: LINEAR (no log compression) ──────────────────────────────────────────
-# v57_gated_hodge_vef sits on the NO-LOG branch: target = freestream non-dim, then per-field z-score, with ν_t
-# left linear. The log1p compression (`compress_nut`/`decompress_nut`) belongs to v43 and lives in
-# `cases/v43/dataset_airfrans_v43.py`; the copies inherited here were never called and have been
-# removed so the case cannot be misread as a log run. Measured outcome of that fork: v43 (log)
-# rel-L2 0.0867 / Volume 0.01378 / ν_t 0.1684 vs its no-log sibling v39_2 0.0822 / 0.00803 / 0.1449
-# — the log lost on every metric including ν_t itself (results/README.md §1-2).
+# Targets are scaled by freestream speed and standardized per field.
 
 
 # ── per-vertex dual area (was dataset_airfrans_v18_6.vertex_areas) ────────────────
@@ -129,11 +100,10 @@ _GEO_DEFAULTS = dict(v_max=256, e_max=256, f_max=1, max_hops=8, decay=0.55)
 
 
 def symmetrize_idx(idx, cap=None):
-    """Make a neighbour-index array symmetric: j∈N(i) ⇒ i∈N(j). Required for the v34 PSD Hodge
-    stars to be EXACTLY symmetric (Variant A). idx:(N,W) with −1 pad. Returns (N,cap) with self
-    first, −1 padded; if a symmetrized degree exceeds cap the extra (highest-id) neighbours are
-    dropped — so exact symmetry needs cap ≥ max symmetric degree (else ~approximate; PSD still holds
-    via the (1−β)I diagonal). Vectorised via a scipy sparse union `A + Aᵀ` (fast; runs once per mesh)."""
+    """Form the reciprocal closure of a neighbour-index array.
+
+    Returns an (N,cap) array with each element itself first and -1 padding.
+    Lists exceeding cap are truncated, which can remove reciprocal entries."""
     from scipy.sparse import coo_matrix
     N, W = idx.shape
     cap = cap or W
@@ -153,7 +123,7 @@ def symmetrize_idx(idx, cap=None):
 
 
 class AirfransV39Dataset(Dataset):
-    """Consolidated v33 dataset: v18_3 pool sampling + v18_6 (pos,area,x_feat) inputs +
+    """Consolidated v33 dataset v18_3 pool sampling + v18_6 (pos,area,x_feat) inputs +
     freestream-non-dim z-score targets + geodesic-ring geometry. No cross-case imports."""
 
     # ── construction (was v18_3.__init__ over the v13 base __init__) ──────────────
@@ -167,9 +137,9 @@ class AirfransV39Dataset(Dataset):
         self.target_cols = target_cols
         self.extract_kw = extract_kw or {"mode": "bigbird"}
         self.cache_dir = cache_dir
-        self.band_kw = dict(band_kw or {})       # v57_gated_hodge_vef: frequency-band ladder for the expert targets
+        self.band_kw = dict(band_kw or {})       # v57_gated_hodge_vef frequency-band ladder for the expert targets
         self.use_bc_injection = use_bc_injection
-        # v34: symmetric neighbour support -> exactly-symmetric (PSD) Hodge stars (Variant A).
+        # Reciprocal closure of stored neighbour lists.
         self.symmetric_support = bool((extract_kw or {}).get("symmetric_support", True))
         self.feat_mean = None if feat_mean is None else np.asarray(feat_mean, "float32")
         self.feat_std = None if feat_std is None else np.asarray(feat_std, "float32")
@@ -204,8 +174,8 @@ class AirfransV39Dataset(Dataset):
         gk.update((self.extract_kw or {}).get("geodesic", {}))
         return gk
 
-    # ── geometry: geodesic-ring neighbourhoods + optional metric Laplacian ────────
-    # (was v22_geodesic._geometry) with a SELF-HEALING cache load.
+    # ── geometry geodesic-ring neighbourhoods + optional metric Laplacian ────────
+    # Load cached geometry or rebuild unreadable cache files.
     def _geometry(self, name, pos, faces):
         key = os.path.join(self.cache_dir, name + ".geo.npz") if self.cache_dir else None
         if key and os.path.isfile(key):
@@ -218,9 +188,8 @@ class AirfransV39Dataset(Dataset):
                 z.close()
                 return out
             except Exception as e:
-                # corrupt/truncated cache (e.g. a partial write from a disk-full crash):
-                # drop it and rebuild rather than crashing the worker.
-                print(f"[v57_gated_hodge_vef] corrupt geometry cache, rebuilding: {os.path.basename(key)} "
+                # Rebuild unreadable geometry-cache files.
+                print(f"[v57_gated_hodge_vef] corrupt geometry cache, rebuilding {os.path.basename(key)} "
                       f"({type(e).__name__})", flush=True)
                 try:
                     os.remove(key)
@@ -230,7 +199,7 @@ class AirfransV39Dataset(Dataset):
         v3 = np.zeros((pos.shape[0], 3), "float32"); v3[:, :2] = pos
         mesh = MeshSignedIncidenceMatrices(v3, faces, uid="airfrans")
 
-        # geometry (x_e/x_f) + incidence (v2e=d_0, e2f=d_1); bigbird neighbours discarded
+        # geometry (x_e/x_f) + incidence (v2e=d_0, e2f=d_1), bigbird neighbours discarded
         ekw = {k: v for k, v in (self.extract_kw or {}).items()
                if k not in ("geodesic", "laplacian_weight", "symmetric_support")}
         _, x_e, x_f, v2e, e2f, _v_bb, _e_bb, f_idx = extract_mesh_features(mesh, **ekw)
@@ -238,7 +207,7 @@ class AirfransV39Dataset(Dataset):
         # geodesic-ring neighbourhoods (builder wants d_0 = edges×verts, d_1 = faces×edges)
         gk = self._geodesic_kw()
         seed = zlib.crc32(name.encode("utf-8")) & 0x7FFFFFFF
-        # geodesic.mode: "hop" (BFS hop-count rings, default) | "metric" (true geodesic-distance rings,
+        # geodesic.mode "hop" (BFS hop-count rings, default) | "metric" (true geodesic-distance rings,
         # Dijkstra with Euclidean edge weights, equal-width distance bands). Both -> identical dict format.
         if str(gk.get("mode", "hop")).lower() == "metric":
             nb = _select_metric_extractor(gk)(
@@ -258,7 +227,7 @@ class AirfransV39Dataset(Dataset):
             )
         v_idx = nb["v_idx"]; e_idx = nb["e_idx"]
 
-        # v34: symmetrize the neighbour support so the Gaussian Hodge stars are EXACTLY symmetric
+        # Form the reciprocal closure of stored neighbour lists.
         # (j∈N(i) ⇔ i∈N(j)) → provably PSD. Done once here, then cached.
         if self.symmetric_support:
             gk_ = self._geodesic_kw()
@@ -276,10 +245,7 @@ class AirfransV39Dataset(Dataset):
                    f_idx=np.asarray(f_idx).astype("int64"), d0=d0, d1=d1)
         if key:
             os.makedirs(os.path.dirname(key), exist_ok=True)
-            # write to a temp file then atomically rename, so an interrupted write never
-            # leaves a half-written .npz behind (the failure mode that crashed the run).
-            # NB np.savez appends ".npz" unless present, so the temp name must already
-            # end in ".npz" or os.replace would chase the wrong path.
+            # Write to a temporary .npz file, then rename atomically.
             tmp = key + f".tmp{os.getpid()}.npz"
             try:
                 np.savez(tmp, x_e=geo["x_e"], x_f=geo["x_f"], v_idx=geo["v_idx"],
@@ -288,8 +254,8 @@ class AirfransV39Dataset(Dataset):
                          d1d=d1.data, d1r=d1.row, d1c=d1.col, d1s=d1.shape)
                 os.replace(tmp, key)
             except OSError as e:
-                # out of space / IO error: skip caching this mesh, keep training
-                print(f"[v57_gated_hodge_vef] could not cache geometry ({type(e).__name__}): "
+                # out of space / IO error skip caching this mesh, keep training
+                print(f"[v57_gated_hodge_vef] could not cache geometry ({type(e).__name__}) "
                       f"{os.path.basename(key)}", flush=True)
                 try:
                     if os.path.isfile(tmp):
@@ -298,7 +264,7 @@ class AirfransV39Dataset(Dataset):
                     pass
         return geo
 
-    # ── per-sample loading (was v18_6.__getitem__: 8 features, nondim+z-score) ─────
+    # ── per-sample loading (was v18_6.__getitem__ 8 features, nondim+z-score) ─────
     def __getitem__(self, idx):
         name = self.paths[idx]
         path = self._pick(name)
@@ -310,8 +276,8 @@ class AirfransV39Dataset(Dataset):
         geo = self._geometry(mesh_name, pos, faces)
 
         area = vertex_areas(pos, faces).reshape(-1, 1)
-        wall = z["wall"].astype("float32").reshape(-1, 1)           # v57_gated_hodge_vef: is_wall (from npz) — feeds the surface loss + informs the model
-        x_v = np.hstack([pos, area, xf, wall]).astype("float32")    # (N, 2+1+5+1 = 9); is_wall = col 8
+        wall = z["wall"].astype("float32").reshape(-1, 1)           # v57_gated_hodge_vef is_wall (from npz) — feeds the surface loss + informs the model
+        x_v = np.hstack([pos, area, xf, wall]).astype("float32")    # (N, 2+1+5+1 = 9), is_wall = col 8
         if self.feat_mean is not None and self.feat_std is not None:
             x_v = (x_v - self.feat_mean) / (self.feat_std + 1e-8)
 
@@ -320,10 +286,7 @@ class AirfransV39Dataset(Dataset):
         if self.target_mean is not None and self.target_std is not None:
             target = (target - self.target_mean) / (self.target_std + 1e-8)
 
-        # ── v57_gated_hodge_vef: the C_L integral as a linear functional of the wall pressure ───────────────
-        # C_L = w . p_physical exactly (verified to 1e-15 vs the eval's mesh_cl). Folded through the
-        # target normalisation so the loss can consume the model's z-scored output directly:
-        #     C_L = (U^2 std_p)(w . p_z) + (U^2 mean_p)(sum w) = w' . p_z + b
+        # Express the lift integral in standardized pressure coordinates.
         w_raw = self._cl_w(mesh_name, pos, wall, xf)
         u2 = float(uinf(xf)) ** 2
         p_mean = float(self.target_mean[2]); p_std = float(self.target_std[2])
@@ -332,10 +295,7 @@ class AirfransV39Dataset(Dataset):
         cl_true = float(w_raw @ y[:, 2].astype("float64"))          # from the RAW physical field
         n_v = x_v.shape[0]
 
-        # ── v57_gated_hodge_vef: frequency bands of the (normalised) target, one per expert ─────────────────
-        # Decomposed on the mesh graph and cached per mesh. The bands sum to the target EXACTLY,
-        # so the auxiliary loss cannot bias the total. The MODEL never sees the mesh — this is a
-        # supervision-side construction only.
+        # Fixed target components are computed on the mesh graph and cached per mesh.
         bands = self._bands(mesh_name, faces, target)          # (N, C, K)
         band_cols = bands.reshape(n_v, -1)                     # (N, C*K)
 
@@ -354,13 +314,13 @@ class AirfransV39Dataset(Dataset):
             torch.LongTensor(geo["e_idx"]),
             torch.LongTensor(geo["f_idx"]),
         )
-        # target columns: [C fields][cl_w per vertex][cl_true][cl_b]; the two constants are
+        # target columns [C fields][cl_w per vertex][cl_true][cl_b], the two constants are
         # broadcast so the stock collate needs no change.
         return tensors, torch.FloatTensor(np.hstack([target, extra]))
 
     def _bands(self, mesh_name, faces, target):
         """Frequency bands of the z-scored target, cached per mesh (the smoothing operator is
-        static; the target is too, for a given mesh)."""
+        static, the target is too, for a given mesh)."""
         ladder = tuple(self.band_kw.get("ladder", (2, 8, 32)))
         tag = "-".join(str(m) for m in ladder)
         cache = (os.path.join(self.cache_dir, f"{mesh_name}.bands{tag}.npz")
@@ -408,7 +368,7 @@ class AirfransV39Dataset(Dataset):
                     pass
         return w
 
-    # ── stats (was v18_6.compute_stats: feats over [pos,area,xf]; nondim target stats) ─
+    # ── stats (was v18_6.compute_stats feats over [pos,area,xf], nondim target stats) ─
     @classmethod
     def compute_stats(cls, names, pool_dir, feature_cols=None, target_cols=None,
                       max_samples=None, **ignored):
@@ -422,7 +382,7 @@ class AirfransV39Dataset(Dataset):
             pos = z["pos"].astype("float64"); faces = z["faces"].astype("int64")
             xf = z["x_feat"].astype("float64"); y = z["y"].astype("float64")
             area = vertex_areas(pos.astype("float32"), faces).astype("float64").reshape(-1, 1)
-            feat_acc.append(np.hstack([pos, area, xf, z["wall"].astype("float64").reshape(-1, 1)]))  # v57_gated_hodge_vef: +is_wall (col 8)
+            feat_acc.append(np.hstack([pos, area, xf, z["wall"].astype("float64").reshape(-1, 1)]))  # v57_gated_hodge_vef +is_wall (col 8)
             yy = y if target_cols is None else y[:, list(target_cols)]
             yy = nondim_targets(yy, uinf(xf))
             tgt_acc.append(yy)

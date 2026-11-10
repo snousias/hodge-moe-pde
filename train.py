@@ -2,12 +2,12 @@
 # ========================================================================================
 # TRAINING ENTRY POINT   —   python train.py --cfg_path config/<cfg>.toml --out runs/<case>/
 # ========================================================================================
-"""Launcher only. The implementation lives in `training/`; the model in `arch/`.
+"""Launcher only. The implementation lives in `training/`, the model in `arch/`.
 
-    arch/         the model, and nothing else      ENTRY: arch.build_model(**cfg["train"]["model"])
-    data/         dataset + per-mesh quantities    ENTRY: data.dataset.AirfransV39Dataset
-    training/     losses, metrics, schedules, loops ENTRY: training.loop.main   (this file)
-    evaluation/   metrics for a checkpoint         ENTRY: eval_fields.py, eval_lift.py
+    arch/         the model, and nothing else      ENTRY arch.build_model(**cfg["train"]["model"])
+    data/         dataset + per-mesh quantities    ENTRY data.dataset.AirfransV39Dataset
+    training/     losses, metrics, schedules, loops ENTRY training.loop.main   (this file)
+    evaluation/   metrics for a checkpoint         ENTRY eval_fields.py, eval_lift.py
     diagnostics/  one-off checks
     config/       the TOML
 """

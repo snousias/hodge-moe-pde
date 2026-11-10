@@ -4,7 +4,7 @@
 # ========================================================================================
 # __deployment_path_bootstrap__
 # The original case-based layout globbed every sibling case dir onto sys.path (a monorepo
-# convenience). This deployment is self-contained: only its own root and shared/ are needed.
+# convenience). This deployment is self-contained only its own root and shared/ are needed.
 import os as _o, sys as _s
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -13,7 +13,7 @@ while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
 for _d in (_o.path.join(_ROOT, "source", "shared"), _o.path.join(_ROOT, "source"), _ROOT):
     if _d not in _s.path:
         _s.path.insert(0, _d)
-# Eval for AirFRANS v14 (freestream-non-dimensionalised targets). Inverts:
+# Eval for AirFRANS v14 (freestream-non-dimensionalised targets). Inverts
 # physical = redim(standardised_pred * std + mean, U_inf).
 #!/usr/bin/env python
 """
@@ -70,7 +70,7 @@ def per_channel_metrics(pred, target):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", default=None, help="release variant from variants.toml (e.g. v, vef). Supplies the paths left out below; an explicit value always wins.")
+    ap.add_argument("--variant", default=None, help="release variant from variants.toml (e.g. v, vef). Supplies the paths left out below, an explicit value always wins.")
     ap.add_argument("--cfg_path", default=None)
     ap.add_argument("--ckpt", default=None)
     ap.add_argument("--stats", default=None)
@@ -90,15 +90,15 @@ def main():
     has_pool = lambda b: os.path.isfile(os.path.join(pool_dir, os.path.splitext(b)[0] + "__s0.npz"))
     test_names  = [os.path.splitext(b)[0] for b in split["test"]  if has_pool(b)]
     train_names = [os.path.splitext(b)[0] for b in split["train"] if has_pool(b)]
-    # Evaluates on the FIXED s0 mesh of each sample (deterministic; train uses the K-pool at random)
+    # Evaluates on the FIXED s0 mesh of each sample (deterministic, train uses the K-pool at random)
     test_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in test_names]
     train_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in train_names]
     # Label the run by the controller setting this config selects, so a log makes clear which
     # of the two released configurations it belongs to.
     tag = "HodgeMoE-" + str(cfg["train"]["model"].get("modes", "v"))
-    print(f"{tag} test samples: {len(test_names)} (eval on fixed s0 meshes)")
+    print(f"{tag} test samples {len(test_names)} (eval on fixed s0 meshes)")
     std_glob = global_target_std(train_paths)   # AirFRANS coef_norm std_out (global per-field physical std)
-    print("  global target std (AirFRANS norm):", np.round(std_glob, 5))
+    print("  global target std (AirFRANS norm)", np.round(std_glob, 5))
 
     st = np.load(args.stats)
     fm, fs = st["feat_mean"], st["feat_std"]
@@ -116,11 +116,11 @@ def main():
     model = build_model(**cfg["train"]["model"]).to(device.type)
     ck = torch.load(args.ckpt, map_location=device.type, weights_only=False)
     state = ck["state"] if "state" in ck else ck["model_state_dict"]
-    # Fail here, naming the two files, rather than inside load_state_dict with a list of keys.
+    # Check configuration and checkpoint compatibility before loading weights.
     check_pairing_or_exit(cfg, state, args.cfg_path, args.ckpt, _DEPLOY_ROOT)
     model.load_state_dict(state)
     model.eval()
-    print(f"Model params: {sum(p.numel() for p in model.parameters()):,} | ckpt {args.ckpt}")
+    print(f"Model params {sum(p.numel() for p in model.parameters()):,} | ckpt {args.ckpt}")
 
     all_metrics = []
     vs_acc = []; ss_acc = []          # AirFRANS-native volume/surface normalised MSE per field
@@ -132,10 +132,10 @@ def main():
         targ = target[0].cpu().numpy()[:, :int(cfg["train"]["model"]["out_channels"])]
         # PLAIN de-standardise -> physical (v18_6 uses global per-field z-score, no U_inf)
         zz = np.load(test_paths[i])
-        U = uinf(zz["x_feat"])                    # freestream non-dim: de-z-score → de-log-ν_t → re-dim by U∞
+        U = uinf(zz["x_feat"])                    # freestream non-dim de-z-score → de-log-ν_t → re-dim by U∞
         pred_phys = redim_targets(pred * ts + tm, U)
         targ_phys = redim_targets(targ * ts + tm, U)
-        # AirFRANS-native metric: MSE on globally-normalised PHYSICAL fields, vol/surf split
+        # AirFRANS-native metric MSE on globally-normalised PHYSICAL fields, vol/surf split
         vfld, sfld = vol_surf_mse(pred_phys, targ_phys, zz["wall"], std_glob)
         vs_acc.append(vfld); ss_acc.append(sfld)
         m = per_channel_metrics(pred_phys, targ_phys)
@@ -170,7 +170,7 @@ def main():
         l2s.append(row["l2rel"])
         print(f"{k:<6}  {row['l2rel']:>9.4f}  {row['l2rel_c']:>9.4f}  {row['r2']:>9.4f}  "
               f"{row['mse']:>9.4f}  {row['mae']:>9.4f}  {row['rmse']:>9.4f}")
-    print(f"{'MEAN':<6}  {np.mean(l2s):>9.4f}   (mean per-field relative L2 — headline)")
+    print(f"{'MEAN':<6}  {np.mean(l2s):>9.4f}   (mean per-field relative L2)")
 
     # ── AirFRANS-native metrics (Transolver benchmark table) ──────────────────
     vol = np.mean(np.array(vs_acc), axis=0)   # per-field volume normalised MSE

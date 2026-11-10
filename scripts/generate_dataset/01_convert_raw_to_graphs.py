@@ -1,26 +1,8 @@
 #!/usr/bin/env python
-"""
-STAGE 1 of 2 — convert the raw AirFRANS release into the intermediate .pth graph format the
-mesh-pool generator (02_build_processed_augmented.py) reads.
+"""Convert raw AirFRANS simulation files to intermediate graph files.
 
-Each output is a torch_geometric Data object, in PHYSICAL units, named by simulation:
-  pos : (N, 2)  node positions [m]
-  x   : (N, 5)  [inlet_vx, inlet_vy, sdf, normal_x, normal_y]  (physical)
-  y   : (N, 4)  [u, v, p/rho, nu_t]                            (physical)
-
-Also emits the official train/test split JSON, keyed by the converted filenames — this should
-match dataset's bundled manifest/airfrans_official_split.json exactly (both are built from the
-same public manifest.json); regenerating it is only useful as a reproducibility check, not a
-prerequisite (the bundled one is already correct).
-
-Requires `datasets/original/` to be populated (see datasets/README.md) and `manifest.json` in it
-(ships with the standard `airfrans.dataset.download(...)` — see the main README's "Getting the
-data"). Resumable: existing .pth files are skipped.
-
-Usage (defaults assume you're running from this script's own directory):
-  python 01_convert_raw_to_graphs.py
-  python 01_convert_raw_to_graphs.py --afroot /mnt/data/airfrans/original --out /mnt/data/airfrans/_build
-"""
+Each graph stores positions, input features, and reference fields in physical units.
+The generated split can be compared with manifest/airfrans_official_split.json."""
 import os, sys, json, argparse
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -101,7 +83,7 @@ def main():
         json.dump(split, f, indent=2)
 
     print(f"\nConverted {len(all_names)} sims -> {outdir}")
-    print(f"Split: {len(split['train'])} train / {len(split['test'])} test -> {args.split}")
+    print(f"Split {len(split['train'])} train / {len(split['test'])} test -> {args.split}")
     if bad:
         print(f"  !! {len(bad)} anomalies (e.g. {bad[:3]})")
 

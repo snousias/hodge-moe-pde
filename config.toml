@@ -1,77 +1,36 @@
-########################################################################################
-# HodgeMoE v57 gated-Hodge vef — overall configuration
-#
-# This is the ONLY file you should need to edit to reproduce or reuse this model. Every
-# other absolute path in the codebase has been removed; the one path below is where they
-# all derive from (see shared/paths.py). Everything else is the exact recipe that trained
-# the released checkpoint (checkpoints/PROVENANCE.md) — change hyperparameters only if you
-# mean to train a different model.
-#
-# What this is: HodgeMoE routes 8 frequency-band-specialised vanilla transformers with a
-# per-vertex gate produced by a 2-layer PSD Hodge-Laplacian branch, for steady-state PDE
-# regression on unstructured meshes (trained/validated on AirFRANS: 2D RANS airfoil flow —
-# u_x, u_y, p, nu_t). Full description: source/ARCHITECTURE.md.
-#
-# This is the "vef" variant (internal case v57_gated_hodge_vef_v2): the Hodge controller
-# evolves ALL THREE cochain streams — L0 on vertices, L1 = down+up on edges, L2-down on
-# faces. The companion config_v.toml is the "v" variant, where only the vertex stream is
-# evolved; it is the better of the two (0.0300 against 0.0329 mean relative L2). The two
-# files differ only in the two `modes` keys, config_v.toml's omission of `window_e`, and the
-# W&B run name.
-# Trained in fp32 (no bf16 autocast anywhere); the "v" checkpoint was trained in bf16
-# autocast, which this code does not reproduce — see checkpoints/PROVENANCE.md.
-#
-#   bash scripts/run_eval.sh   with   CKPT=checkpoints/hodgemoe_vef_best_ep400.pth
-########################################################################################
+# HodgeMoE-VEF configuration.
+# Training and evaluation precision fp32.
+# See checkpoints/PROVENANCE.md for the released checkpoint.
 
-device    = "cuda"    # "cpu" also works (see training/loop.py); much slower
-seed      = 0         # torch + numpy seeding at startup. Multi-worker data loading and CUDA
-                       # kernels are not bit-deterministic, so this narrows but does not
-                       # eliminate run-to-run variation — see README.md "On reproducibility".
-use_wandb = false      # set true + fill in [wandb] below to log to Weights & Biases
+device    = "cuda"
+seed      = 0
+use_wandb = false
 
-########################################################################################
-# DATA — the one path you need to set
-########################################################################################
+# Dataset paths are resolved relative to the repository root.
 [data]
-# Parent folder that contains processed_augmented/, original/, and cached/ — see
-# datasets/README.md for exactly what goes where. RELATIVE paths (the default below) are
-# resolved against THIS DEPLOYMENT FOLDER, never the current working directory — so the
-# whole deployment folder can be copied or moved anywhere with zero edits, as long as
-# you populate (or symlink into) its bundled datasets/ folder. Use an absolute path instead
-# if your AirFRANS data lives elsewhere (a shared disk, a different mount, ...).
 data_root = "datasets"
 
-########################################################################################
-# DATASET — mesh windowing / geometry-cache construction. Unchanged from the released
-# model. data_root above is the only thing you should need to touch for a fresh setup;
-# `data_root`/`official_split_json` are filled in automatically from it by
-# shared/paths.resolve_data_paths() and should NOT be added here (they would be
-# overwritten). `cache_dir` below is the one exception — it is set EXPLICITLY (also
-# relative to this deployment folder, same portability rule as data_root above), pointing
-# at the exact geometry cache name the released checkpoint was trained/evaluated against.
-# An explicit cache_dir here is authoritative — edit it if your cache lives somewhere
-# else, or delete it to fall back to <data_root>/cache/v34_{train,test}_geo.
-########################################################################################
+# Neighbour lists are computed once for each mesh and reused during training and evaluation.
+# pool_K selects the first eight lexicographically sorted training meshes per case.
 [dataset]
-pool_K = 8                    # train-time mesh-augmentation pool size: the FIRST 8 of
-                              # sorted(glob('<name>__s*.npz')) per case — lexicographic, so for
-                              # a 16-variant train case that is s0,s1,s10..s15 (see datasets/README.md)
+pool_K = 8  # training mesh pool size
 feature_cols = [0, 1, 2, 3, 4]
 target_cols  = [0, 1, 2, 3]
-stats_max_samples = 100
+stats_max_samples = 100  # meshes sampled for normalization statistics
 use_bc_injection  = true
 
 [dataset.train.kw]
 use_bc_injection = true
 cache_dir = "datasets/cached/train_geo"
 
+# Fixed target decomposition used by the dataset cache.
 [dataset.train.kw.band_kw]
-ladder = [2, 8, 32]           # smoothing counts -> 4 target-side frequency bands (auxiliary supervision)
+ladder = [2, 8, 32]
 
+# Vertex and edge neighbor lists are initially generated from graph-hop rings.
 [dataset.train.kw.extract_kw]
 mode = "bigbird"
-symmetric_support = true      # symmetrised neighbour lists -> exactly-symmetric (PSD) Hodge stars
+symmetric_support = true  # reciprocal closure of stored neighbour lists
 
 [dataset.train.kw.extract_kw.nbor_kw]
 v_max = 256
@@ -86,8 +45,8 @@ modes = ["l"]
 percs = [1.0]
 
 [dataset.train.kw.extract_kw.geodesic]
-fast_c   = false              # reference Python/graphblas geodesic path (the only one this deployment ships)
-mode     = "hop"               # BFS hop-count rings
+fast_c   = false  # optional C extractor, false selects the Python implementation
+mode     = "hop"
 v_max = 256
 e_max = 256
 f_max = 1
@@ -103,7 +62,7 @@ ladder = [2, 8, 32]
 
 [dataset.test.kw.extract_kw]
 mode = "bigbird"
-symmetric_support = true
+symmetric_support = true  # reciprocal closure of stored neighbour lists
 
 [dataset.test.kw.extract_kw.nbor_kw]
 v_max = 256
@@ -118,7 +77,7 @@ modes = ["l"]
 percs = [1.0]
 
 [dataset.test.kw.extract_kw.geodesic]
-fast_c   = false
+fast_c   = false  # optional C extractor, false selects the Python implementation
 mode     = "hop"
 v_max = 256
 e_max = 256
@@ -129,111 +88,92 @@ decay = 0.55
 [dataset.dataloader.train]
 batch_size = 1
 shuffle = true
-num_workers = 0               # the run used 0: worker processes segfaulted/hung on the training machine
+num_workers = 0
 persistent_workers = false
 drop_last = false
 
 [dataset.dataloader.test]
 batch_size = 1
 shuffle = false
-num_workers = 0               # the run used 0: worker processes segfaulted/hung on the training machine
+num_workers = 0
 persistent_workers = false
 drop_last = false
 
-########################################################################################
-# TRAINING — optimiser, loss, LR schedule. Identical to the released checkpoint's run (except ckpt_every).
-########################################################################################
+# Training configuration.
+# Initial training 400 epochs with OneCycleLR, updated after each batch.
 [train]
 epochs       = 400
 lr           = 1e-3
-ckpt_every   = 20             # the original run used 1 (crash-safety on an unstable machine); no effect on the model
+ckpt_every   = 20  # checkpoint interval in epochs, the source run saved every epoch
 optimizer    = "adamw"
 weight_decay = 1e-4
 
-# Loss = volume_loss_lambda * MSE(non-wall nodes) + surface_loss_lambda * MSE(wall nodes) — two
-# disjoint terms (every node in exactly one), mirroring the Volume/Surf eval metric exactly.
-distinct_vol_surf   = true
+distinct_vol_surf   = true  # separate non-wall and wall residual means
 volume_loss_lambda  = 1.0
 surface_loss_lambda = 1.0
 loss_type            = "mse"
 
-# Lift-integral term: C_L is linear in pressure, so this costs one dot product against the
-# per-mesh weights the dataset ships. OFF here — an earlier ablation (v52) showed it makes the
-# lift metric worse, not better (C_L is sensitive to error correlation, not magnitude; MSE is
-# the reverse) — see source/ARCHITECTURE.md.
-cl_loss_lambda = 0.0
+cl_loss_lambda = 0.0  # optional lift-integral loss weight
 cl_loss_scale  = 1.87
 
-# Auxiliary band-reconstruction loss: expert k is pinned to frequency band k of the target,
-# where the bands come from a LEARNED Hodge-Laplacian analyzer (arch/analyzer.py), not a fixed
-# ladder. `detach_band_targets` cuts the analyzer's gradient from this term (it is driven only
-# by the floor-guard term below) — the fix that made the learned analyzer beat the fixed one.
-band_loss_lambda    = 0.5
-detach_band_targets = true
+band_loss_lambda    = 0.5  # auxiliary prediction loss weight
+detach_band_targets = true  # target components treated as constants when learning their assignment to experts
 
-# One-sided floor guard: penalise a band only if its energy share drops below band_min_share
-# (a "starved" band) — replaces naive entropy-maximisation, which forces an artificial balance
-# across bands that hurts fields whose true energy is genuinely lopsided (nu_t is 40% in the
-# sharpest band; u_x/u_y/p are 90-98% smooth).
-floor_lambda   = 1.0
-band_min_share = 0.02
+floor_lambda   = 1.0  # penalty weight for small assigned-target shares
+band_min_share = 0.02  # minimum assigned-target share
 
-balance_lambda = 0.01         # keeps the gate from collapsing onto a single expert
+balance_lambda = 0.01  # penalty weight for balanced average routing weights
 huber_delta    = 1.0
 
-per_case_norm       = true    # relative (per-sample, per-field) loss normalisation
+per_case_norm       = true  # per-case, per-field residual normalization
 per_case_norm_floor = 0.1
 
 [train.schedule]
-type              = "onecycle"   # per-batch OneCycleLR: 4e-5 -> 1e-3 @30% -> ~4e-9 (cosine)
+type              = "onecycle"
 pct_start         = 0.3
 div_factor        = 25.0
 final_div_factor  = 1e4
 
-########################################################################################
-# MODEL
-########################################################################################
+# The prediction path consists of a shared embedding, a controller, transformer experts, and a field decoder.
+# Inputs 9 channels per vertex, 21 per edge, and 13 per face.
 [train.model]
-v_in = 9        # pos(2) + dual_area(1) + inlet_velocity(2) + SDF(1) + wall_normals(2) + is_wall(1)
-e_in = 21        # unused by this model (no mesh streams in the vanilla-transformer experts);
-f_in = 13        # kept for signature compatibility with the shared trainer/dataset.
+v_in = 9
+e_in = 21
+f_in = 13
 
 d_v = 192
 d_e = 192
 d_f = 192
 d_hidden = 768
 
-n_layers = 2               # unused (kept for signature compatibility)
-n_transformer = 4          # unused — the experts carry their own transformer blocks
+n_layers = 2
+n_transformer = 4
 
 dropout = 0.1
-modes   = "vef"                # controller evolves vertex (L0), edge (L1) and face (L2-down) streams
+modes   = "vef"
 
-out_channels    = 4        # u_x, u_y, p, nu_t
+out_channels    = 4
 head_hidden     = [128, 128, 64]
 head_activation = "gelu"
 
-# ── the Hodge spectral controller — reads the mesh, produces the per-vertex expert gate,
-#    never predicts a field. modes = "vef": three operators per layer (vertices L0, edges
-#    L1 = L1down + L1up, faces L2down); star2 is diagonal (learned per-face scaling) because the
-#    face support is one column wide — see source/ARCHITECTURE.md.
+# The controller uses two PSD-Hodge layers followed by a vertex readout.
 [train.model.hodge_gate_kw]
 d              = 64
 d_hidden       = 256
 heads          = 4
 n_layers       = 2
 readout_hidden = 64
-window         = 64            # vertex support truncation (inner 64 of 256)
-window_e       = 32            # edge support truncation for the e/f operators (edges outnumber vertices ~3:1)
-modes          = "vef"         # THE setting that defines this release
+window         = 64  # maximum vertex list length used by the controller
+window_e       = 32  # maximum edge list length used by edge and face operators
+modes          = "vef"
 
-# ── the learned Hodge-Laplacian analyzer that defines the target-side frequency bands
+# The reference field is averaged at eight increasing step counts, from two to thirty-two.
 [train.model.analyzer_kw]
 hidden     = 64
 ladder     = [2, 4, 6, 8, 12, 16, 24, 32]
 learn_mass = false
 
-# ── the 8 frequency experts + gate mixing
+# Each expert combines the shared embedding with fixed Fourier positional features.
 [train.model.moe_kw]
 n_experts         = 8
 d_expert          = 88
@@ -242,30 +182,27 @@ heads             = 8
 d_hidden_expert   = 352
 n_freq            = 8
 gate_hidden       = 64
-sigmas            = [1.0, 1.7, 2.8, 4.8, 8.0, 13.5, 22.6, 38.0]   # per-expert Fourier-feature scale
-                                                                    # (fixed buffer in this release; see
-                                                                    # source/ARCHITECTURE.md "Known limitations")
+sigmas            = [1.0, 1.7, 2.8, 4.8, 8.0, 13.5, 22.6, 38.0]
 
 [train.model.embed_kw]
 n = 2
 
 [train.model.attn_kw]
-h = 12                          # Hodge-gate attention heads (head_dim 16); Gaussian kernel, sigma/beta learned per head
+h = 12
 
-[train.model.attn_basic_kw]     # unused by this model; kept for signature compatibility
+[train.model.attn_basic_kw]
 h            = 4
 dropout_attn = 0.0
 norm_type    = false
 attn_type    = "full-linear-fast-transformers"
 
+# Two layers attend across the four field representations at each vertex.
 [train.model.decoder_kw]
 n_dec_layers   = 2
 dec_heads      = 4
 readout_hidden = 64
 
-########################################################################################
-# LOGGING — only used if use_wandb = true above
-########################################################################################
+# Weights & Biases logging, enabled by use_wandb.
 [wandb]
 WANDB_MODE = "online"
 name       = "HodgeMoE-v57-gated-hodge-vef"

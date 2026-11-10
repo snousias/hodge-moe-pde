@@ -13,7 +13,7 @@ def inc_to_deg_matrix(inc_matrix: Matrix) -> Matrix:
 
     Parameteres
     -----------
-    inc_matrix : gb.Matrix
+    inc_matrix  gb.Matrix
         Incidence matrix of shape `(n, m)` taking `m` to `n` elements,
         e.g. `m` edges to `n` vertices.
 
@@ -33,7 +33,7 @@ def inc_to_lap_matrix(inc_matrix: Matrix) -> Matrix:
 
     Parameteres
     -----------
-    inc_matrix : gb.Matrix
+    inc_matrix  gb.Matrix
         Incidence matrix of shape `(n, m)` taking `m` to `n` elements,
         e.g. `m` edges to `n` vertices.
 
@@ -76,12 +76,12 @@ def scipy_to_gb(scp_matrix: csr_matrix | csc_matrix) -> Matrix:
 
     Parameters
     ----------
-    scp_matrix : csr_matrix | csc_matrix
+    scp_matrix  csr_matrix | csc_matrix
         A `scipy` sparse matrix of 'csr' or 'csc' format.
 
     Returns
     -------
-    gb_matrix : gb.Matrix
+    gb_matrix  gb.Matrix
         Matrix as `graphblas` instance.
     """
     if isinstance(scp_matrix, csr_matrix):

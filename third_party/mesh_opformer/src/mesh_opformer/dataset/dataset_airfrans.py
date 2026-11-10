@@ -1,31 +1,8 @@
-"""
-dataset_airfrans.py
--------------------
-HodgeFormer dataset for the **AirFRANS** 2-D RANS benchmark
-(Bonnet et al., NeurIPS 2022) served as PyTorch-Geometric ``Data`` graphs.
+"""AirFRANS graph data with reconstructed triangular meshes.
 
-Each ``graph_airfrans_data_*.pth`` file stores a single airfoil simulation as a
-graph with
-
-    pos        : (N, 2)  node coordinates in the 2-D flow domain
-    x          : (N, 5)  per-node input features (inlet condition, distance to
-                         the airfoil / SDF, surface normals)
-    y          : (N, 4)  per-node targets  ->  (u_x, u_y, p, nu_t)
-    edge_index : (2, ~10 N)  a k-NN connectivity graph
-
-Crucially the graphs contain **no faces / cells** — only the 1-skeleton.  The
-HodgeFormer backbone needs a genuine 2-complex (vertices + edges + faces and
-the signed incidence operators dâ‚€, dâ‚).  We therefore reconstruct a 2-D
-triangulation from ``pos`` (Delaunay, with far-field / airfoil-spanning
-triangles pruned by edge length), embed it flat into 3-D (z = 0) so the
-existing ``mesh_sim`` geometry/feature machinery applies unchanged, and regress
-the four physical fields per vertex.
-
-No geometric augmentation is applied: rotating / jittering the domain would
-corrupt the flow boundary conditions.  Because the geometry is therefore fixed
-per sample, the heavy per-mesh artefacts (triangulation, incidence operators,
-neighbourhoods, edge/face features) are cached to disk and reused every epoch.
-"""
+Input files store positions, inlet velocity, signed distance, surface normals, reference
+fields, and graph edges. A Delaunay triangulation supplies faces and incidence matrices.
+Geometry arrays are cached per sample."""
 
 from typing import List, Dict, Optional, Tuple
 
@@ -69,18 +46,18 @@ def reconstruct_2d_triangulation(
 
     Parameters
     ----------
-    pos : np.ndarray, shape (N, 2)
+    pos  np.ndarray, shape (N, 2)
         Node coordinates.
-    max_edge_pct : float | None
+    max_edge_pct  float | None
         Percentile (0-100) of triangle max-edge-length above which triangles
         are discarded.  ``None`` disables percentile pruning.
-    max_edge_abs : float | None
+    max_edge_abs  float | None
         Absolute max-edge-length threshold.  Takes precedence over the
         percentile when given.
 
     Returns
     -------
-    faces : np.ndarray, shape (M, 3), int32
+    faces  np.ndarray, shape (M, 3), int32
         Triangle vertex indices (orientation as returned by Delaunay).
     """
     pos = np.ascontiguousarray(pos[:, :2], dtype="float64")
@@ -146,32 +123,32 @@ class AirfransGraphDataset(Dataset):
 
     Parameters
     ----------
-    graph_paths : List[str]
+    graph_paths  List[str]
         Paths to ``graph_airfrans_data_*.pth`` files.
-    feature_cols : List[int] | None
+    feature_cols  List[int] | None
         Which columns of the AirFRANS ``x`` array to use as vertex inputs.
         ``None`` uses all 5.  The reconstructed 2-D ``pos`` is always prepended,
         so ``v_in = 2 + len(feature_cols)``.
-    target_cols : List[int] | None
+    target_cols  List[int] | None
         Which columns of ``y`` to regress.  ``None`` uses all 4
         (u_x, u_y, p, nu_t).
-    feat_mean, feat_std : np.ndarray | None
+    feat_mean, feat_std  np.ndarray | None
         Per-channel standardisation stats for the *vertex input* features
         (length ``v_in``).  Computed from the training split.
-    target_mean, target_std : np.ndarray | None
+    target_mean, target_std  np.ndarray | None
         Per-channel standardisation stats for the targets (length
         ``len(target_cols)``).
-    extract_kw : Dict
+    extract_kw  Dict
         Forwarded to ``mesh_sim.utils_ml.extract_mesh_features`` (mode +
         neighbourhood kwargs) for the edge/face features and neighbourhoods.
-    tri_kw : Dict
+    tri_kw  Dict
         Forwarded to :func:`reconstruct_2d_triangulation`.
-    cache_dir : str | None
+    cache_dir  str | None
         Directory for caching the heavy per-mesh artefacts.  ``None`` disables
         caching (recompute every ``__getitem__``).
-    max_nodes : int | None
+    max_nodes  int | None
         Optionally subsample to at most this many nodes (random, seeded) before
-        triangulation.  Useful for quick CPU smoke tests; ``None`` = full mesh.
+        triangulation.  Useful for quick CPU smoke tests, ``None`` = full mesh.
     """
 
     def __init__(
@@ -202,7 +179,7 @@ class AirfransGraphDataset(Dataset):
         self.extract_kw = extract_kw
         self.tri_kw = tri_kw
         self.cache_dir = cache_dir
-        # Treat 0 / None alike: full mesh, no subsampling.
+        # Treat 0 / None alike full mesh, no subsampling.
         self.max_nodes = max_nodes or None
         self.seed = seed
         self.use_bc_injection = use_bc_injection
@@ -210,7 +187,7 @@ class AirfransGraphDataset(Dataset):
         self.bl_sdf_threshold = bl_sdf_threshold
         self.bl_oversample = bl_oversample
         # Columns (positions in the *selected* target array) to log-compress
-        # before standardisation: t = log1p(scale * raw). Heavy-tailed,
+        # before standardisation t = log1p(scale * raw). Heavy-tailed,
         # non-negative fields such as nu_t benefit. Inverted in eval.
         self.target_log_cols = list(target_log_cols) if target_log_cols else []
         self.target_log_scale = float(target_log_scale)
@@ -239,13 +216,13 @@ class AirfransGraphDataset(Dataset):
         pos: np.ndarray, x: np.ndarray
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
-        Build three BC-injection feature columns of shape (N, 1) each:
+        Build three BC-injection feature columns of shape (N, 1) each
           bc_ux  — known u_x at BC nodes (0 at wall, u_inlet_x at inlet)
           bc_uy  — known u_y at BC nodes (0 at wall, u_inlet_y at inlet)
           is_bc  — 1.0 if this node is on a known Dirichlet BC face
 
-        Wall nodes  : SDF column (x[:, 2]) == 0 → no-slip (u = 0).
-        Inlet nodes : x < x_min + 10% of domain width (far-left boundary face).
+        Wall nodes   SDF column (x[:, 2]) == 0 → no-slip (u = 0).
+        Inlet nodes  x < x_min + 10% of domain width (far-left boundary face).
         u_inlet is broadcast uniformly, so x[0, 0] / x[0, 1] give the value.
         """
         N = pos.shape[0]
@@ -287,7 +264,7 @@ class AirfransGraphDataset(Dataset):
         """
         Boundary-layer-preserving stratified subsample.
 
-        Guarantees all wall nodes (SDF=0) are kept, over-represents near-wall
+        Retains all wall nodes (SDF=0), samples near-wall
         nodes (0 < SDF < bl_sdf_threshold) by bl_oversample×, and fills the
         remaining budget uniformly from the far field.
         """
@@ -305,7 +282,7 @@ class AirfransGraphDataset(Dataset):
         n_wall        = len(wall_idx)
         remaining     = quota - n_wall
 
-        # Weighted budget: near-wall gets bl_oversample× relative density.
+        # Weighted budget near-wall gets bl_oversample× relative density.
         n_near_full   = len(near_idx)
         n_far_full    = len(far_idx)
         total_nw      = n_near_full + n_far_full
@@ -424,7 +401,7 @@ class AirfransGraphDataset(Dataset):
 
     @staticmethod
     def invert_target_log(target: np.ndarray, log_cols, scale: float) -> np.ndarray:
-        """Inverse of `_apply_target_log`: raw = expm1(t) / scale."""
+        """Inverse of `_apply_target_log` raw = expm1(t) / scale."""
         if log_cols is None or len(log_cols) == 0:
             return target
         target = target.copy()
@@ -438,10 +415,10 @@ class AirfransGraphDataset(Dataset):
         """
         Returns
         -------
-        tensors : tuple
+        tensors  tuple
             ``(x_v, x_e, x_f, d_0, d_1, v_idx, e_idx, f_idx)`` — the standard
             HodgeFormer mesh-feature tuple.
-        target : torch.FloatTensor, shape (N, C)
+        target  torch.FloatTensor, shape (N, C)
             Standardised per-vertex target fields.
         """
         path = self.graph_paths[idx]
@@ -450,7 +427,7 @@ class AirfransGraphDataset(Dataset):
 
         geo = self._load_or_compute_geometry(path, pos)
 
-        # Vertex inputs: 2-D position ++ selected AirFRANS node features
+        # Vertex inputs 2-D position ++ selected AirFRANS node features
         # ++ binary wall indicator ++ optional BC value injection.
         x_feat = self._select_cols(x, self.feature_cols)
         parts = [pos.astype("float32"), x_feat.astype("float32")]

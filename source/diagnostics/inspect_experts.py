@@ -1,20 +1,6 @@
 #!/usr/bin/env python
-"""v57_gated_hodge_vef — did the experts actually specialise, and did the gate stay balanced?
-
-A frequency MoE can reach a good field loss while quietly degenerating: the gate collapses onto one
-expert (v57_gated_hodge_vef becomes a narrower v51), or the experts ignore their bands and duplicate each other. The
-training log's `band` / `bal` terms answer that going forward, but for a run that predates the
-metrics writer this recovers the same information from a checkpoint.
-
-Reports, over `--n` test meshes:
-  * gate mass per expert, and gate entropy (log K = perfectly mixed, 0 = collapsed)
-  * gate mass on WALL vs interior vertices — does the high-frequency expert take the wall?
-  * per-expert band error: how well expert k predicts band k, vs the OTHER bands (a specialised
-    expert is much better on its own band than on the others)
-
-  python diagnostics/inspect_experts.py --ckpt runs/v57_gated_hodge_vef/..._ckpt_400.pth --stats runs/v57_gated_hodge_vef/airfrans_norm_stats.npz
-"""
-# __deployment_path_bootstrap__  (self-contained: only the deployment root and shared/)
+"""Routing weights, routing entropy, wall and interior routing, and per-expert auxiliary errors."""
+# __deployment_path_bootstrap__  (self-contained only the deployment root and shared/)
 import os as _o, sys as _s, glob as _g
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -43,7 +29,7 @@ def main():
     ap.add_argument("--ckpt", required=True)
     ap.add_argument("--stats", required=True)
     ap.add_argument("--n", type=int, default=20)
-    ap.add_argument("--out", default=None, help="write the summary JSON here (default: ckpt's dir)")
+    ap.add_argument("--out", default=None, help="write the summary JSON here (default ckpt's dir)")
     args = ap.parse_args()
 
     cfg = toml.load(args.cfg_path); cfg = _resolve_data_paths(cfg, _ROOT)
@@ -95,15 +81,15 @@ def main():
 
     mass /= n_seen; mass_wall /= n_seen; mass_int /= n_seen; ent /= n_seen; err /= n_seen
     print(f"v57_gated_hodge_vef expert inspection over {n_seen} test meshes — {_o.path.basename(args.ckpt)}\n")
-    print(f"gate entropy {ent:.3f} nats (max {np.log(K):.3f} = perfectly mixed, 0 = collapsed)")
+    print(f"gate entropy {ent:.3f} nats (max {np.log(K):.3f} = uniform weights, 0 = one nonzero weight)")
     print(f"{'expert':8s} {'gate mass':>10s} {'on wall':>9s} {'interior':>9s}  {'own band err':>13s} "
           f"{'best band':>10s}")
     for k in range(K):
         print(f"  {k:<6d} {mass[k]:10.3f} {mass_wall[k]:9.3f} {mass_int[k]:9.3f}  "
               f"{err[k, k]:13.5f} {int(np.argmin(err[k])):10d}")
     spec = int(sum(np.argmin(err[k]) == k for k in range(K)))
-    print(f"\nexperts whose OWN band is their best-fit band: {spec}/{K}")
-    print("band-error matrix (row = expert, col = band; diagonal should be the row minimum):")
+    print(f"\nexperts with minimum auxiliary error on their assigned component {spec}/{K}")
+    print("band-error matrix (row = expert, col = band, diagonal = assigned component)")
     for k in range(K):
         print("   " + "  ".join(f"{err[k, j]:9.5f}" for j in range(K)))
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 # ========================================================================================
-# EVALUATION ENTRY POINT   —   every checkpoint × every test case: per-case metrics,
+# EVALUATION ENTRY POINT   —   every checkpoint × every test case per-case metrics,
 #                              qualitative figures for every case, overall metrics
 # ========================================================================================
-"""Launcher only; implementation in `source/evaluation/full.py`.
+"""Launcher only, implementation in `source/evaluation/full.py`.
 
     python eval_full.py                                   # both released checkpoints (v, vef)
     python eval_full.py --variant vef --ckpt runs/train   # every *.pth in a training run

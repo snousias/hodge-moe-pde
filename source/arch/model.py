@@ -1,25 +1,8 @@
-# ========================================================================================
-# MODEL ENTRY POINT
-#   build_v57_gated_hodge_vef_model(**cfg['train']['model']) -> MoEModel
-#   This is the ONLY supported way to construct the network. Everything else in arch/ is a
-#   component of it.
-# ========================================================================================
+# Model construction build_v57_gated_hodge_vef_model(**cfg["train"]["model"]).
 #!/usr/bin/env python
-"""
-v57_gated_hodge_vef — frequency mixture-of-experts of VANILLA transformers.
+"""We propose a mixture of transformer experts for steady-PDE prediction on unstructured meshes, with per-vertex weights computed by a learnable Laplacian controller.
 
-    x    = Linear(x_v)                                  # (B,N,9) -> (B,N,d_model) tokens
-    h,bands,gate = FrequencyMoE(x, pos)                 # K experts, per-node softmax gate
-    out  = FieldAttnDecoder(h)                           # (B,N,4)
-
-Each expert is a plain softmax transformer stack (no Hodge, no mesh structure in the model) fed
-Fourier positional features at its own spatial scale, and is pinned to one frequency band of the
-target by an auxiliary head. The gate chooses, per vertex, how much of each band to use.
-
-Interface note: `forward` returns ONLY the field tensor, so every existing eval script works
-unchanged. The auxiliary outputs the training loss needs (per-expert band predictions and the gate)
-are stashed on `self.aux` by the same call — see `source/training/loop.py`, `train_epoch`.
-"""
+The prediction path consists of a shared embedding, a controller, transformer experts, and a field decoder, where the controller produces routing weights from vertex, edge, and face features together with the mesh incidence matrices and neighborhood indices."""
 import torch
 import torch.nn as nn
 
@@ -74,22 +57,18 @@ class FieldAttnDecoder(nn.Module):
 
 
 class MoEModel(nn.Module):
-    """Vanilla-transformer frequency MoE. Uses only x_v (positions are its first two channels);
-    all mesh arguments are accepted for trainer compatibility and ignored."""
+    """The prediction path consists of a shared embedding, a controller, transformer experts, and a field decoder."""
     def __init__(self, embed, moe, decoder, d, dropout=0.1, pos_cols=(0, 1), analyzer=None):
         super().__init__()
         self.embed = embed
         self.moe = moe
-        # v57_gated_hodge_vef: the LEARNED frequency analyzer. It is a submodule (so its stars are optimised and
-        # checkpointed with everything else) but it is NOT in the prediction path — the trainer calls
-        # `analyzer.bands(target, ...)` to build the supervision. The predictor stays the pure
-        # point-transformer of v50-v53.
+        # The analyzer constructs auxiliary targets during training.
         self.analyzer = analyzer
-        # v57_gated_hodge_vef: the atom -> expert assignment is LEARNED (column-stochastic, so completeness holds
-        # for any value it takes). Set by the builder; the trainer reads it to form band targets.
+        # v57_gated_hodge_vef the atom -> expert assignment is LEARNED (column-stochastic, so completeness holds
+        # for any value it takes). Set by the builder, the trainer reads it to form band targets.
         self.assign = None
-        # v57: the spectral controller. Reads the full simplicial complex and emits the gate logits;
-        # it never predicts the field.
+        # The controller produces routing weights from vertex, edge, and face features
+        # together with the mesh incidence matrices and neighborhood indices.
         self.hodge_gate = None
         self.out_norm = nn.LayerNorm(d)
         self.decoder = decoder
@@ -115,7 +94,7 @@ def build_v57_gated_hodge_vef_model(v_in, e_in=None, f_in=None, d_v=192, d_e=Non
                     n_transformer=4, moe_kw=None,
                     out_channels=4, head_hidden=(128, 128, 64), head_activation="gelu",
                     **ignored):
-    """v57_gated_hodge_vef builder. `moe_kw` controls the mixture:
+    """v57_gated_hodge_vef builder. `moe_kw` controls the mixture
 
         n_experts        number of frequency experts (= number of target bands)
         d_expert         width of each expert (kept below d_v so the total matches v51's budget)
@@ -168,7 +147,7 @@ def build_v57_gated_hodge_vef_model(v_in, e_in=None, f_in=None, d_v=192, d_e=Non
                              window_e=hg_kw.get("window_e"),
                              # `modes` selects which cochain streams the controller evolves with a
                              # Hodge-Laplacian, the same switch the original HodgeFormer uses.
-                             # v57_gated_hodge_vef sets "vef": L₀ on vertices, L₁ on edges, L₂ on faces.
+                             # "vef" the controller updates the vertex, edge and face streams.
                              modes=str(hg_kw.get("modes", modes)),
                              activation=head_activation)
     for p in m.parameters():

@@ -1,6 +1,6 @@
 # Checkpoint comparison — full official test set
 
-Bold = best in column. Each row links to its own SUMMARY.md.
+Bold indicates the lowest error or highest correlation in each column. Each row links to its SUMMARY.md.
 
 | Checkpoint | modes | precision | epoch | rel-L2 | R² | Volume | Surf | C_L rel-L2 | ρ_L | u_x | u_y | p | ν_t |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

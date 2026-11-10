@@ -1,32 +1,11 @@
-"""
-Variant selection for this deployment.
+"""Resolve model configurations and checkpoint paths from variants.toml.
 
-The release ships two models that differ only in the controller's `modes` flag: `"v"`
-(vertex-only) and `"vef"` (vertex, edge and face). They share the data pipeline, the geometry
-cache and `norm_stats.npz`. Each has its own config file and its own checkpoint, and the two
-must be used as a pair.
-
-`variants.toml` at the deployment root is the registry that holds those pairs. This module
-reads it and resolves a variant NAME into absolute paths, so one name selects config and
-checkpoint together:
-
-    from variants import resolve_variant, check_pairing
-
-    v = resolve_variant("v", deploy_root)     # -> Variant(config=..., checkpoint=..., ...)
-
-`VARIANT` only supplies defaults. The shell scripts still honour an explicit `CFG=`, `CKPT=` or
-`STATS=`, and with `VARIANT` unset they behave exactly as they did before this file existed.
-
-Run as a script for the shell scripts and for a human-readable listing:
+Explicit CFG, CKPT, and STATS values override registry defaults. check_pairing compares
+checkpoint state keys with the controller modes specified by the configuration.
 
     python source/shared/variants.py --list
-    python source/shared/variants.py --variant v --shell     # V_CFG=... V_CKPT=... V_STATS=...
-    python source/shared/variants.py --variant v --print config
-
-`check_pairing` is the other half: it compares a checkpoint's state-dict keys with the `modes`
-the config asks for and fails with a readable message, instead of letting `load_state_dict`
-raise a wall of missing keys. It works on any checkpoint, registered or not.
-"""
+    python source/shared/variants.py --variant v --shell
+    python source/shared/variants.py --variant v --print config"""
 import os
 
 try:                                  # Python 3.11+
@@ -54,7 +33,7 @@ class VariantError(Exception):
 
 
 class Variant(dict):
-    """A resolved variant. Paths are absolute; the descriptive keys are passed through."""
+    """A resolved variant. Paths are absolute, the descriptive keys are passed through."""
 
     def __getattr__(self, k):
         try:
@@ -84,15 +63,14 @@ def load_registry(deploy_root):
     if not os.path.isfile(path):
         raise VariantError(
             "no variant registry at %s.\n"
-            "Pass --cfg_path/--ckpt explicitly (or CFG=/CKPT= to the scripts) instead of a "
-            "variant name." % path)
+            "Specify --cfg_path/--ckpt explicitly, or CFG/CKPT in the shell scripts." % path)
     raw = _load_toml(path)
     default = raw.pop("default", None)
     variants = {k: v for k, v in raw.items() if isinstance(v, dict)}
     if not variants:
         raise VariantError("%s defines no variants." % path)
     if default is not None and default not in variants:
-        raise VariantError("%s sets default = %r, which is not one of: %s"
+        raise VariantError("%s sets default = %r, which is not one of %s"
                            % (path, default, ", ".join(sorted(variants))))
     return variants, default
 
@@ -103,17 +81,14 @@ def available(deploy_root):
 
 
 def resolve_variant(name, deploy_root, require_checkpoint=True):
-    """Resolve a variant name into a `Variant` with absolute `config`/`checkpoint`/`stats`.
+    """Resolve a variant name into absolute configuration, checkpoint, and statistics paths.
 
-    `name` may be None, in which case the registry's `default` is used. Relative paths in the
-    registry resolve against `deploy_root`, never the current working directory — the same rule
-    `shared/paths.py` applies to data paths.
-    """
+    An absent name uses the registry default. Relative paths are resolved against deploy_root."""
     variants, default = load_registry(deploy_root)
     if name is None:
         name = default
         if name is None:
-            raise VariantError("no variant given and %s sets no `default`. Choose one of: %s"
+            raise VariantError("no variant given and %s sets no `default`. Choose one of %s"
                                % (registry_path(deploy_root), ", ".join(sorted(variants))))
     key = str(name).strip()
     if key not in variants:
@@ -121,7 +96,7 @@ def resolve_variant(name, deploy_root, require_checkpoint=True):
         if key.lower() in lowered:                      # accept "V" / "VEF"
             key = lowered[key.lower()]
         else:
-            raise VariantError("unknown variant %r. Available: %s"
+            raise VariantError("unknown variant %r. Available %s"
                                % (name, ", ".join(sorted(variants))))
 
     entry = dict(variants[key])
@@ -130,7 +105,7 @@ def resolve_variant(name, deploy_root, require_checkpoint=True):
             raise VariantError("variant %r in %s has no `%s`."
                                % (key, registry_path(deploy_root), k))
     entry.setdefault("stats", "checkpoints/norm_stats.npz")
-    # The fp32 loop is the default: a variant that does not name a trainer trains like vef.
+    # The fp32 loop is the default a variant that does not name a trainer trains like vef.
     entry.setdefault("trainer", "train.py")
 
     out = Variant(entry)
@@ -162,7 +137,7 @@ _ARG_TO_FIELD = {"cfg_path": "config", "ckpt": "checkpoint", "stats": "stats"}
 def fill_args(args, deploy_root, need=("cfg_path", "ckpt", "stats")):
     """Fill the unset entries of `need` on an argparse namespace from `args.variant`.
 
-    Without `--variant`, every name in `need` must already be set; otherwise this raises
+    Without `--variant`, every name in `need` must already be set, otherwise this raises
     `VariantError` listing what is missing and which variants exist. Returns `args`.
     """
     name = getattr(args, "variant", None)
@@ -181,18 +156,18 @@ def fill_args(args, deploy_root, need=("cfg_path", "ckpt", "stats")):
             names = "<no variants.toml>"
         raise VariantError(
             "missing %s.\n"
-            "  Give them explicitly, or name a variant with --variant (available: %s)."
+            "  Give them explicitly, or name a variant with --variant (available %s)."
             % (" and ".join("--" + a.replace("_", "-") for a in missing), names))
     return args
 
 
 def fill_args_or_exit(args, deploy_root, need=("cfg_path", "ckpt", "stats")):
-    """`fill_args`, reporting a failure as a clean message and exit 2 rather than a traceback."""
+    """Resolve variant arguments, report errors with exit status 2."""
     import sys
     try:
         return fill_args(args, deploy_root, need)
     except VariantError as e:
-        print("variant error: %s" % e, file=sys.stderr)
+        print("variant error %s" % e, file=sys.stderr)
         raise SystemExit(2)
 
 
@@ -249,7 +224,7 @@ def check_pairing(cfg, state, cfg_path=None, ckpt_path=None, deploy_root=None):
 
 
 def format_table(deploy_root):
-    """The `--list` output: one row per registered variant."""
+    """The `--list` output one row per registered variant."""
     variants, default = load_registry(deploy_root)
     rows = []
     for name in sorted(variants):
@@ -264,7 +239,7 @@ def format_table(deploy_root):
                          str(v.get("epoch", "")),
                          ("%.4f" % v["rel_l2"]) if "rel_l2" in v else "", present))
         except VariantError as e:
-            rows.append((name, "<unresolved: %s>" % e, "", "", "", "", "", "", "no"))
+            rows.append((name, "<unresolved %s>" % e, "", "", "", "", "", "", "no"))
     hdr = ("variant", "config", "trainer", "checkpoint", "modes", "precision", "epoch",
            "rel-L2", "file")
     w = [max(len(hdr[i]), *(len(r[i]) for r in rows)) for i in range(len(hdr))]
@@ -293,7 +268,7 @@ def _main(argv=None):
         deploy_root = os.path.dirname(deploy_root)
     ap = argparse.ArgumentParser(
         description="Resolve a release variant into its config and checkpoint.")
-    ap.add_argument("--variant", default=None, help="variant name; omit for the registry default")
+    ap.add_argument("--variant", default=None, help="variant name, omit for the registry default")
     ap.add_argument("--list", action="store_true", help="print the registered variants and exit")
     ap.add_argument("--shell", action="store_true",
                     help="print V_CFG/V_CKPT/V_STATS/V_NAME assignments for `eval` in a shell")
@@ -310,13 +285,13 @@ def _main(argv=None):
                             require_checkpoint=not (args.field and args.field != "checkpoint"))
         if args.field:
             if args.field not in v:
-                raise VariantError("variant %r has no field %r. It has: %s"
+                raise VariantError("variant %r has no field %r. It has %s"
                                    % (v["name"], args.field, ", ".join(sorted(v))))
             print(v[args.field])
         elif args.shell:
             # The shell scripts `cd` to the deployment root first, so emit paths relative to it
             # (and with forward slashes) to match the literal defaults they already carry. A path
-            # outside the root is emitted absolute. Single-quoted for `eval`: paths may contain
+            # outside the root is emitted absolute. Single-quoted for `eval` paths may contain
             # spaces.
             for key, field in (("V_NAME", "name"), ("V_CFG", "config"),
                                ("V_CKPT", "checkpoint"), ("V_STATS", "stats"),
@@ -328,7 +303,7 @@ def _main(argv=None):
         else:
             print(format_table(args.root))
     except VariantError as e:
-        print("variant error: %s" % e, file=sys.stderr)
+        print("variant error %s" % e, file=sys.stderr)
         return 2
     return 0
 
@@ -339,7 +314,7 @@ def check_pairing_or_exit(cfg, state, cfg_path=None, ckpt_path=None, deploy_root
     try:
         return check_pairing(cfg, state, cfg_path, ckpt_path, deploy_root)
     except VariantError as e:
-        print("variant error: %s" % e, file=sys.stderr)
+        print("variant error %s" % e, file=sys.stderr)
         raise SystemExit(2)
 
 

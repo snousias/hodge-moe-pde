@@ -245,7 +245,7 @@ class MeshSignedIncidenceMatrices:
         """
         String representation for `MeshSignedIncidenceMatrices` instance.
         """
-        return "Mesh with vertices: {}, edges: {}, faces: {}".format(
+        return "Mesh with vertices {}, edges {}, faces {}".format(
             self.n_v, self.n_e, self.n_f
         )
 

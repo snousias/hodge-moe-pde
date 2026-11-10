@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Evaluate one checkpoint: field metrics (rel-L2, R², Volume, Surf) + qualitative figures, then
+# Evaluate one checkpoint field metrics (rel-L2, R², Volume, Surf) + qualitative figures, then
 # mesh-native lift (C_L rel-L2, Spearman rho_L). Defaults to the released checkpoint.
 #
 #   bash scripts/run_eval.sh                                  # -> runs/eval/   (vef)
@@ -9,20 +9,16 @@
 #       bash scripts/run_eval.sh
 #   N_QUAL=8 bash scripts/run_eval.sh                          # number of qualitative figures
 #
-# VARIANT names a row of variants.toml and supplies its config AND its checkpoint together, so
-# the two cannot drift apart (`python source/shared/variants.py --list` prints the table). An explicit
-# CFG=, CKPT= or STATS= still wins over the variant, and with VARIANT unset this script behaves
-# exactly as before: config.toml with the vef checkpoint.
-#
-# Check the printed "HodgeMoE-<modes> test samples: N" — 200 means the full official test set.
+# VARIANT selects configuration and checkpoint defaults from variants.toml.
+# Explicit CFG, CKPT, and STATS values override these defaults.
+# Without VARIANT, evaluation uses config.toml and the VEF checkpoint.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 PYTHON="${PYTHON:-python}"
 V_NAME=""; V_CFG=""; V_CKPT=""; V_STATS=""
 if [ -n "${VARIANT:-}" ]; then
-    # Assign first: `eval "$(cmd)"` reports the status of eval, not of cmd, so an unknown
-    # VARIANT would print its error and then silently fall through to the defaults.
+    # Preserve the variant-resolution exit status before evaluating shell assignments.
     _V_ASSIGN="$("$PYTHON" source/shared/variants.py --variant "$VARIANT" --shell)" || exit 1
     eval "$_V_ASSIGN"; unset _V_ASSIGN
 fi

@@ -13,17 +13,15 @@ venv/
 env/
 
 # ── Run output ──────────────────────────────────────────────────────────────────────────
-# Training runs, evaluation output and sweeps all land under runs/; nothing there belongs in
-# the repository. The released metric arrays and logs live in results/eval_release*/ instead.
+# Training and evaluation outputs are stored in runs/.
+# Reference metric arrays and logs are stored in results/eval_release*/.
 runs/
 wandb/
 datasets/_build/
 nohup.out
 
 # ── Working files that are not part of the release ──────────────────────────────────────
-# Migration, rename and reorganisation helpers are scaffolding for one change on one machine.
-# They are not instructions for anyone cloning this repository, and shipping them makes the
-# tree read like a work in progress rather than a release.
+# Local migration and reorganization scripts.
 *UNDO*.sh
 REORG_*.sh
 RENAME_*.sh
@@ -44,9 +42,7 @@ tmp/
 scratch/
 scratchpad/
 
-# Console transcripts. The two exceptions below are release artifacts: results/README.md and
-# results/eval_release_v/README.md link to them as the evaluation logs behind the published
-# numbers, so they are tracked on purpose.
+# Console transcripts, with exceptions for the reference evaluation logs.
 *.log
 !results/eval_release/fields.log
 !results/eval_release/lift.log

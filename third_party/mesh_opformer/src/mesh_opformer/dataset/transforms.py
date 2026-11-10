@@ -12,12 +12,12 @@ def normalize_positions(v_s: ArrayLike) -> ArrayLike:
 
     Parameters
     ----------
-    v_s : np.ndarray
+    v_s  np.ndarray
         The mesh vertices coordinates.
 
     Returns
     -------
-    v_s : np.ndarray
+    v_s  np.ndarray
         The transformed mesh vertices coordinates.
     """
     # center using point average

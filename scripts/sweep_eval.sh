@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Evaluate every Nth checkpoint of a training run and report the best by mean relative L2.
-# This is how the released checkpoint was chosen (20-checkpoint sweep: epochs 20, 40, ..., 400).
+# This is how the released checkpoint was chosen (20-checkpoint sweep epochs 20, 40, ..., 400).
 #
 #   RUN=runs/train bash scripts/sweep_eval.sh          # -> runs/train/eval_sweep/summary.txt
 #   VARIANT=v RUN=runs/train_v bash scripts/sweep_eval.sh
 #   RUN=runs/train EVERY=10 bash scripts/sweep_eval.sh
 #   RUN=runs/train START=360 bash scripts/sweep_eval.sh   # only ckpts >= 360, appending to summary.txt
 #
-# NOTE: the sweep evaluates on the official TEST set, so picking the best checkpoint this way is
+# NOTE the sweep evaluates on the official TEST set, so picking the best checkpoint this way is
 # selection on test data (no validation split exists in this protocol) — see results/README.md.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,13 +15,12 @@ cd "$ROOT"
 PYTHON="${PYTHON:-python}"
 V_NAME=""; V_CFG=""; V_CKPT=""; V_STATS=""
 if [ -n "${VARIANT:-}" ]; then
-    # Assign first: `eval "$(cmd)"` reports the status of eval, not of cmd, so an unknown
-    # VARIANT would print its error and then silently fall through to the defaults.
+    # Preserve the variant-resolution exit status before evaluating shell assignments.
     _V_ASSIGN="$("$PYTHON" source/shared/variants.py --variant "$VARIANT" --shell)" || exit 1
     eval "$_V_ASSIGN"; unset _V_ASSIGN
 fi
 # CFG must match the configuration the swept checkpoints were trained with. VARIANT=v selects it
-# (or CFG=config_v.toml directly); a mismatch is reported before the model is built.
+# (or CFG=config_v.toml directly), a mismatch is reported before the model is built.
 CFG="${CFG:-${V_CFG:-config.toml}}"
 RUN="${RUN:-runs/train${VARIANT:+_$VARIANT}}"
 EVERY="${EVERY:-20}"

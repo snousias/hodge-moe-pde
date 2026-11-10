@@ -14,7 +14,7 @@ def linear_attention__flowformer(
     q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, eps: float = 1e-6
 ) -> torch.Tensor:
     """
-    Apply flowformer linear attention, similar to Wu et al. (2022):
+    Apply flowformer linear attention, similar to Wu et al. (2022)
     `Flowformer: Linearizing Transformers with Conservation Flows`
 
     Implementation based on paper.
@@ -50,10 +50,10 @@ def linear_attention__efficient(
     q: torch.Tensor, k: torch.Tensor, v: torch.Tensor
 ) -> torch.Tensor:
     """
-    Apply efficient linear attention, similar to Shen et al. (2020):
+    Apply efficient linear attention, similar to Shen et al. (2020)
     `Efficient Attention: Attention with Linear Complexities`
 
-    Follow implementation from:
+    Follow implementation from
 
     https://github.com/lucidrains/linear-attention-transformer/blob/master/linear_attention_transformer/linear_attention_transformer.py#L204
     """
@@ -78,10 +78,10 @@ def linear_attention__fast_transformers(
     q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, eps: float = 1e-6
 ) -> torch.Tensor:
     """
-    Apply linear attention, similar to (Katharopoulos et al., 2020):
+    Apply linear attention, similar to (Katharopoulos et al., 2020)
     `Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention`
 
-    Follow implementation from:
+    Follow implementation from
 
     https://github.com/idiap/fast-transformers/blob/master/fast_transformers/attention/linear_attention.py#L72
     """
@@ -102,7 +102,7 @@ def liner_attention__sgformer(
     q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, eps: float = 1e-6
 ) -> torch.Tensor:
     """
-    Follow implmentation from:
+    Follow implmentation from
 
     https://github.com/qitianwu/SGFormer/blob/main/medium/difformer.py#L18C1-L43C96
     """
@@ -130,6 +130,6 @@ def liner_attention__sgformer(
     # attn_output = attention_num / attention_normalizer # [N, H, D]
 
     # # compute attention for visualization if needed
-    # if output_attn:
+    # if output_attn
     #     attention = torch.einsum("nhm,lhm->nlh", qs, ks) / attention_normalizer # [N, L, H]
     pass

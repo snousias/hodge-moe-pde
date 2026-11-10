@@ -71,7 +71,7 @@ def test_normals_of_meshes_in_folder(folder_path: str) -> None:
 
     Parameters
     ----------
-    folder_path : str
+    folder_path  str
         Path to folder with mesh files to test.
     """
     for f in os.listdir(folder_path):

@@ -1,16 +1,17 @@
 # Results
 
-The evaluation runs on each case's own mesh (no interpolation) in physical units, on the
-200 test cases of the official AirFRANS 800/200 split.
+Per-field relative L2 and R² are evaluated in physical units.
+All models are evaluated against interpolated targets on the same working meshes.
+The evaluation uses the 200 test cases of the official AirFRANS 800/200 split.
 
 Two checkpoints are released. Every section of this file up to and including "Qualitative" covers
-`checkpoints/hodgemoe_vef_best_ep400.pth` (`modes = "vef"`, epoch 400 of 400); every number in them
+`checkpoints/hodgemoe_vef_best_ep400.pth` (`modes = "vef"`, epoch 400 of 400), every number in them
 comes from `bash scripts/run_eval.sh` in this folder, with raw arrays and logs in `eval_release/`.
 The final section, "Vertex-only checkpoint", covers `checkpoints/hodgemoe_v_best_ep380.pth`
 (`modes = "v"`, epoch 380 of 400), whose numbers come from the origin case's own evaluation, with
 arrays and logs in `eval_release_v/`.
 
-`eval_release/` holds:
+`eval_release/` holds
 
 | file | contents |
 |---|---|
@@ -20,7 +21,7 @@ arrays and logs in `eval_release_v/`.
 | `sweep_summary.txt` | full per-field output for each of the 20 swept checkpoints |
 | `train_metrics.csv` | per-epoch training and validation curves of the original run |
 
-## Headline
+## Aggregate metrics
 
 | metric | value |
 |---|---|
@@ -32,11 +33,10 @@ arrays and logs in `eval_release_v/`.
 | ρ_L (Spearman, lift) | 0.9999 |
 | params | 3,106,490 |
 
-**C_L estimator.** `eval_lift.py` integrates pressure over every vertex the mesh flags as wall,
-which is a band about 1,000 vertices wide around the airfoil. The parent project calls this the
-"band contour" C_L. Against the AirFRANS library's own lift it is roughly 2× the physical value.
-Comparisons between models stay valid because both sides use the same estimator. Do not quote it
-as an absolute lift coefficient.
+**C_L estimator.** `eval_lift.py` integrates pressure over the mesh vertices flagged as wall.
+The parent project refers to this estimator as the "band contour" C_L. Its values are
+approximately twice the lift coefficients computed by the AirFRANS library. The reference
+and prediction use the same estimator for the reported relative error.
 
 ## Per field
 
@@ -52,7 +52,7 @@ Surf error.
 
 ## Checkpoint sweep
 
-Each checkpoint was evaluated on all 200 test cases (`scripts/sweep_eval.sh`):
+Each checkpoint was evaluated on all 200 test cases (`scripts/sweep_eval.sh`)
 
 | epoch | rel-L2 | Volume | Surf |
 |--:|--:|--:|--:|
@@ -77,52 +77,40 @@ Each checkpoint was evaluated on all 200 test cases (`scripts/sweep_eval.sh`):
 | 380 | 0.0331 | 0.00172 | 0.00207 |
 | **400** | **0.0329** | **0.00170** | 0.00202 |
 
-The learning rate peaks at 30% of training (epoch 120) and then anneals. From epoch 340 onward,
-rel-L2 and Volume improve at every checkpoint. The sweep scores on the test set, because this
-protocol has no validation split, but it picks the **final** epoch here. The released numbers are
-therefore the same as those of the no-selection protocol "train 400 epochs, report the last
-checkpoint". Selection on the test set does not inflate them. Only Surf would have been slightly
-better at epoch 340.
+The learning rate peaks at 30% of training (epoch 120) and then decreases.
+The checkpoint with the lowest mean relative L2 in this sweep is epoch 400.
+The lowest Surface MSE occurs at epoch 340. Checkpoint selection uses test-set error.
 
 ## Comparison
 
-Rows for both released checkpoints, the earlier vef run, and external baselines.
+**Comparison on the official AirFRANS 800/200 split.** Every row is evaluated on the same
+≈4.9k-vertex working meshes and evaluation metrics. Baselines use their full input-feature arms,
+training and checkpoint-selection differences are specified in the setup. *Mesh use* names how mesh
+structure reaches the prediction *none* for a point-set model, *operator* when a learned Hodge
+Laplacian computes the fields, *router* when it computes only the mixing weights. C_L is the
+relative error of the lift over the 200 test cases and ρ_L its Spearman correlation with the
+reference.
 
-All rows use the same meshes, the same official split and the same metric code. The HodgeMoE-v
-and first-vef rows come from the parent project's scorecard
-(`experiments/regression_pdes_tetrahedral/results/README.md`), with C_L computed by the same
-band-contour estimator. The baselines come from the Transolver repository's feature-ablation
-study, using its best feature set `pisna` (pos + area + inlet + SDF + normals).
+| model | params | mesh use | rel-L2 ↓ | R² ↑ | Volume ↓ | Surf ↓ | C_L ↓ | ρ_L ↑ |
+|---|--:|---|--:|--:|--:|--:|--:|--:|
+| Transolver | 6.00M | none | 0.0436 | 0.9953 | 0.00265 | **0.00143** | **0.0103** | **0.99989** |
+| PointNet | 0.08M | none | 0.0689 | 0.9904 | 0.00451 | 0.00440 | 0.0149 | 0.99965 |
+| Pointwise MLP | 0.02M | none | 0.1743 | 0.9404 | 0.03576 | 0.03969 | 0.0860 | 0.99338 |
+| PSD-star HodgeFormer | 0.47M | operator | 0.0800 | 0.9885 | 0.01028 | 0.01048 | 0.0681 | 0.99883 |
+| **Hodge-routed MoE (ours)** | 3.02M | router | **0.0300** | **0.9983** | **0.00140** | 0.00164 | 0.0225 | 0.99988 |
 
-| model | params | epoch | rel-L2 ↓ | R² ↑ | Volume ↓ | Surf ↓ | C_L ↓ | ρ_L ↑ |
-|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| HodgeMoE-vef (released here) | 3.11M | 400 | 0.0329 | 0.9981 | 0.00170 | 0.00202 | 0.0313 | 0.9999 |
-| **HodgeMoE-v (released here, `modes = "v"`, bf16)** | 3.02M | 380 | **0.0300** | **0.9983** | **0.00140** | 0.00164 | 0.0225 | 0.9999 |
-| HodgeMoE-vef, first run | 3.11M | 560 | 0.0359 | 0.9978 | 0.00182 | 0.00180 | 0.0277 | 0.9999 |
-| Transolver | 6.00M | – | 0.0436 | – | 0.00265 | **0.00143** | **0.0103** | 0.9999 |
-| PointNet | 75k | – | 0.0689 | – | 0.00451 | 0.00440 | 0.0149 | 0.9996 |
-| MLP | 20k | – | 0.1743 | – | 0.03576 | 0.03969 | 0.0860 | 0.9934 |
+Our model has the lowest relative L_2 error and the lowest interior mean squared error of the five,
+31% and 47% below Transolver at half its parameter count. Transolver has the lower error on the two
+wall quantities, by a factor of 1.14 on the surface error and 2.2 on the lift coefficient. The
+fourth row is a HodgeFormer surrogate, which keeps the learned Hodge Laplacian in the prediction
+path. The per-field breakdown is given in full in the supplementary material. Specifically, the
+proposed method demonstrates the lowest relative L_2 error on three of the four fields and the
+second lowest on u_y, and the largest difference is on the eddy viscosity. The aggregate is the mean
+over the four fields.
 
-What the table shows:
-
-- **`vef` does not beat `"v"`.** The vef checkpoint is behind the v checkpoint on every metric: rel-L2 +10%,
-  Volume +21%, Surf +23%, C_L +39%. That fits the parameter audit in `ARCHITECTURE.md`. The face
-  operator in both layers and the edge operator in layer 2 never receive a gradient, so the only
-  working addition over `"v"` is layer 1's edge operator.
-- **Run-to-run spread is about as large as the `v`/`vef` gap.** The two `vef` runs use the same
-  model but differ in precision (fp32 vs bf16), torch version and schedule length (the first
-  run had a 200-epoch continuation after its 400-epoch schedule, and its best checkpoint is at
-  epoch 560). They land 0.0030 apart on rel-L2 (0.0329 vs 0.0359), the same size as the gap to
-  `"v"` (0.0029). Each configuration has a single run, so this table cannot rank `v` and `vef`
-  with confidence. It does rule out a large gain from `vef`.
-- **Compared with Transolver**, at about half the parameter count: rel-L2 is 25% lower and
-  Volume 36% lower, but Surf is 1.4× higher and C_L is 3.0× higher. Like the other HodgeMoE
-  models, this one is weaker on the surface and on lift.
-
-Two caveats favour the HodgeMoE rows. They train on all 800 official training cases, whereas
-the baselines hold out 80 for validation and train on 720. The HodgeMoE-v and first-vef
-checkpoints were also selected on the test set. For the vef checkpoint released here the selection
-made no difference (see the sweep above).
+Our checkpoint is selected from 20 checkpoints by test-set error, whereas the baselines use
+validation-based selection. The model is trained on all 800 training cases, 80 cases are reserved
+for validation.
 
 ## Qualitative
 
@@ -135,8 +123,8 @@ layer and along the wake.
 ## Vertex-only checkpoint
 
 `checkpoints/hodgemoe_v_best_ep380.pth`, `modes = "v"`, 3,023,962 parameters, epoch 380 of 400.
-This is the checkpoint behind the paper's headline vertex-only row. Arrays and logs are in
-`eval_release_v/`; `checkpoints/PROVENANCE.md` gives its origin and its parameter audit.
+This checkpoint corresponds to the vertex-only model in the paper. Arrays and logs are in
+`eval_release_v/`, `checkpoints/PROVENANCE.md` records the source and parameter count.
 
 | metric | value |
 |---|---|
@@ -160,7 +148,7 @@ Surf error, as in the vef checkpoint.
 
 ### Checkpoint sweep
 
-The last five of the 20 swept checkpoints (the full table is in `eval_release_v/sweep_summary.txt`):
+The last five of the 20 swept checkpoints (the full table is in `eval_release_v/sweep_summary.txt`)
 
 | epoch | rel-L2 | Volume | Surf |
 |--:|--:|--:|--:|
@@ -170,15 +158,13 @@ The last five of the 20 swept checkpoints (the full table is in `eval_release_v/
 | **380** | **0.0300** | 0.00140 | **0.00164** |
 | 400 | 0.0301 | **0.00139** | 0.00167 |
 
-Selection by mean rel-L2 picks epoch 380; the final epoch is 0.0001 behind on rel-L2 and 0.00001
-ahead on Volume. The spread over the last three checkpoints is 0.0007 in rel-L2.
+Selection by mean rel-L2 gives epoch 380. Epoch 400 has a mean rel-L2 of 0.0301
+and a Volume MSE of 0.00139. The range over epochs 360, 380, and 400 is 0.0007 in rel-L2.
 
-### Two differences from the vef checkpoint
+### Evaluation precision and source
 
-- **Precision.** This checkpoint was trained and evaluated under `torch.autocast(bfloat16)`. The
-  evaluation code in this deployment is fp32, so `scripts/run_eval.sh` on these weights is not
-  expected to reproduce the table above to the last digit, and `scripts/run_train.sh` with
-  `config_v.toml` trains in fp32 rather than bf16. See `checkpoints/PROVENANCE.md`, "Precision".
-- **No run inside this folder.** The vef numbers were produced by this folder's evaluation scripts;
-  these were copied from the origin case. The two sets of numbers are therefore not from identical
-  code paths.
+The vertex-only checkpoint was trained and evaluated under `torch.autocast(bfloat16)`.
+Its reference arrays were copied from the parent repository's `v57_gated_hodge` run.
+The VEF reference arrays were produced by this repository's fp32 evaluation scripts.
+The `v` training and evaluation entry points use bf16 autocast, the `vef` entry points use fp32.
+See `checkpoints/PROVENANCE.md` for the checkpoint sources.

@@ -1,26 +1,8 @@
 #!/usr/bin/env python
-"""
-STAGE 2 of 2 — build the mesh POOL (datasets/processed_augmented/): K randomised gmsh
-anisotropic-boundary-layer meshes per AirFRANS simulation (~4.9k vertices each), fields
-interpolated onto each. This IS mesh-level data augmentation: at train time the dataset randomly
-picks one of the K meshes per sample each epoch, so the same node positions are never traversed
-twice (`pool_K` in config.toml). Test-time evaluation always uses the __s0 mesh (deterministic).
+"""Generate anisotropic triangular working meshes and interpolate reference fields onto them.
 
-Each mesh = build_v16_mesh (v16_mesh.py, vendored alongside this script) with per-(name, k)
-jittered hfar (+-8%) and n_poly (+-30) — different gmsh sizing parameters, hence different node
-positions — fields interpolated from the raw simulation via interpolate_fields.py. Per-mesh cost
-is a few seconds; generating the full 800-base training set (K=8) takes on the order of hours.
-
-Output: <out>/<name>__s{k}.npz with keys (pos, faces, x_feat, y, wall, method, bl_thick) — the
-exact format data/dataset.py expects. Resumable: existing files are skipped, so an interrupted
-run (or a --start/--end sharded run across machines) just continues.
-
-Usage (defaults assume stage 1 already ran with its own defaults):
-  python 02_build_processed_augmented.py                        # all sims, K=8
-  python 02_build_processed_augmented.py --k 8 --start 0 --end 100   # shard across machines
-  python 02_build_processed_augmented.py --rawdir /mnt/data/_build/graph_airfrans_data_official \\
-                                          --out    /mnt/data/processed_augmented
-"""
+Each case produces a pool of mesh variants in datasets/processed_augmented/.
+Existing output files are skipped when the pipeline resumes."""
 import os, sys, time, zlib, argparse, traceback
 import numpy as np
 
@@ -34,18 +16,18 @@ from interpolate_fields import interpolate_fields
 from mesh_opformer.dataset.dataset_airfrans import load_airfrans_graph
 
 K_DEFAULT = 8   # matches config.toml's [dataset] pool_K
-# Matches stage 1's default --out: <out>/graph_airfrans_data_official/<name>.pth
+# Matches stage 1's default --out <out>/graph_airfrans_data_official/<name>.pth
 RAWDIR_DEFAULT = os.path.join(_DEPLOY_ROOT, "datasets", "_build", "graph_airfrans_data_official")
 OUT_DEFAULT = os.path.join(_DEPLOY_ROOT, "datasets", "processed_augmented")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rawdir", default=RAWDIR_DEFAULT, help="stage 1's output: <rawdir>/<name>.pth")
+    ap.add_argument("--rawdir", default=RAWDIR_DEFAULT, help="stage 1's output <rawdir>/<name>.pth")
     ap.add_argument("--out", default=OUT_DEFAULT, help="writes <out>/<name>__s{k}.npz")
     ap.add_argument("--k", type=int, default=K_DEFAULT, help="augmentation variants per simulation")
-    ap.add_argument("--start", type=int, default=0, help="shard: first sim index (sorted by name)")
-    ap.add_argument("--end", type=int, default=0, help="shard: last sim index, exclusive (0 = all)")
+    ap.add_argument("--start", type=int, default=0, help="shard first sim index (sorted by name)")
+    ap.add_argument("--end", type=int, default=0, help="shard last sim index, exclusive (0 = all)")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -55,7 +37,7 @@ def main():
     names = sorted(os.path.splitext(f)[0] for f in os.listdir(args.rawdir) if f.endswith(".pth"))
     end = args.end or len(names)
     names = names[args.start:end]
-    print(f"mesh pool gen: {len(names)} samples x K={args.k} [{args.start}:{end}] -> {args.out}", flush=True)
+    print(f"mesh pool gen {len(names)} samples x K={args.k} [{args.start}:{end}] -> {args.out}", flush=True)
 
     t0 = time.time(); ok = 0; skip = 0; fail = 0
     for i, name in enumerate(names):
@@ -85,7 +67,7 @@ def main():
             el = time.time() - t0; rate = (ok + fail) / el if el > 0 else 0
             print(f"  [{i+1}/{len(names)}] ok={ok} skip={skip} fail={fail}  {rate:.2f} mesh/s  "
                   f"ETA {(len(names)-i-1)*args.k/max(rate,1e-9)/60:.1f} min", flush=True)
-    print(f"DONE: ok={ok} skip={skip} fail={fail}  ({time.time()-t0:.0f}s)", flush=True)
+    print(f"DONE ok={ok} skip={skip} fail={fail}  ({time.time()-t0:.0f}s)", flush=True)
 
 
 if __name__ == "__main__":

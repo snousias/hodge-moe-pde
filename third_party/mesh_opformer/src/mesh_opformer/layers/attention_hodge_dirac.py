@@ -79,32 +79,32 @@ class MeshMultiHeadHodgeDiracAttention(nn.Module):
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (n, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (m, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Face features as tensor of shape (k, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator from edges to vertices.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator from faces to edges.
-        v_idx : torch.Tensor | None
+        v_idx  torch.Tensor | None
             Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-        e_idx : torch.Tensor | None
+        e_idx  torch.Tensor | None
             Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-        f_idx : torch.Tensor | None
+        f_idx  torch.Tensor | None
             Indices indicating a local face neighborhood as tensor of shape (k, k_f).
-        mask : torch.Tensor | None
+        mask  torch.Tensor | None
             A mask tensor. Not supported for now.
 
         Returns
         -------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Output tensor of shape (n, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Output tensor of shape (m, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Output tensor of shape (k, d_f).
         """
         if "v" in self.modes:
@@ -192,21 +192,21 @@ class MeshMultiHeadHodgeDiracAttentionBase(nn.Module):
 
         Parameters
         ----------
-        h : int
+        h  int
             Number of heads
-        d_v : int
+        d_v  int
             The vertex embeddings dimension.
-        d_e : int
+        d_e  int
             The edge embeddings dimension.
-        d_f : int
+        d_f  int
             The face embeddings dimension.
-        dropout : float
+        dropout  float
             Dropout probability.
-        attn_sym : bool
+        attn_sym  bool
             Whether the calculated hodge operators will be symmetric or not.
-        norm_type : {'layer_norm', 'rms_norm'} or False
+        norm_type  {'layer_norm', 'rms_norm'} or False
             Type of normalization to apply to Q, K matrices.
-        hodge_type : {'diag', 'full', 'full-linear', 'grouped'}
+        hodge_type  {'diag', 'full', 'full-linear', 'grouped'}
             Whether to calculate a diagonal, a full or a full linear hodge matrix.
         """
         super(MeshMultiHeadHodgeDiracAttentionBase, self).__init__()
@@ -321,15 +321,15 @@ class MeshMultiHeadHodgeDiracAttentionVertices(MeshMultiHeadHodgeDiracAttentionB
     """
     A class representing a multi-head Hodge Attention mechanism on vertices.
 
-    For vertices the following Q, K, V matrices are calculated:
+    For vertices the following Q, K, V matrices are calculated
 
-    - no symmetric:
+    - no symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_t | K_t | V_t |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
     | v | 1   | 1   |     | 1   | 1   | 1   |     |     |     |
 
-    - if symmetric:
+    - if symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_t | K_t | V_t |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
@@ -352,22 +352,22 @@ class MeshMultiHeadHodgeDiracAttentionVertices(MeshMultiHeadHodgeDiracAttentionB
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (n, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (m, d_e).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator from edges to vertices.
-        v_idx : torch.Tensor | None
+        v_idx  torch.Tensor | None
             Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-        e_idx : torch.Tensor | None
+        e_idx  torch.Tensor | None
             Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-        mask : torch.Tensor | None
+        mask  torch.Tensor | None
             A mask tensor. Not supported for now.
 
         Returns
         -------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Output tensor of shape (n, d_v).
         """
         if mask is not None:
@@ -429,15 +429,15 @@ class MeshMultiHeadHodgeDiracAttentionEdges(MeshMultiHeadHodgeDiracAttentionBase
     """
     A class representing a multi-head Hodge Attention mechanism on edges.
 
-    For edges the following Q, K, V matrices are calculated:
+    For edges the following Q, K, V matrices are calculated
 
-    - no symmetric:
+    - no symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_t | K_t | V_t |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
     | e |     |     | 1   | 1   | 1   |     | 1   | 1   | 1   |
 
-    - if symmetric:
+    - if symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_t | K_t | V_t |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
@@ -462,28 +462,28 @@ class MeshMultiHeadHodgeDiracAttentionEdges(MeshMultiHeadHodgeDiracAttentionBase
 
         Parameters
         ----------
-        x_v : torch.Tensor
+        x_v  torch.Tensor
             Node features as tensor of shape (n, d_v).
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (m, d_e).
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Face features as tensor of shape (k, d_f).
-        d_0 : torch.Tensor
+        d_0  torch.Tensor
             Incidence matrix (m, n) as a boundary operator from edges to vertices.
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator from faces to edges.
-        v_idx : torch.Tensor | None
+        v_idx  torch.Tensor | None
             Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-        e_idx : torch.Tensor | None
+        e_idx  torch.Tensor | None
             Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-        f_idx : torch.Tensor | None
+        f_idx  torch.Tensor | None
             Indices indicating a local face neighborhood as tensor of shape (k, k_f).
-        mask : torch.Tensor | None
+        mask  torch.Tensor | None
             A mask tensor. Not supported for now.
 
         Returns
         -------
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Output tensor of shape (m, d_e).
         """
         if mask is not None:
@@ -555,15 +555,15 @@ class MeshMultiHeadHodgeDiracAttentionFaces(MeshMultiHeadHodgeDiracAttentionBase
     """
     A class representing a multi-head Hodge Attention mechanism on faces.
 
-    For faces the following Q, K, V matrices are calculated:
+    For faces the following Q, K, V matrices are calculated
 
-    - no symmetric:
+    - no symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_f | K_f | V_f |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
     | f |     |     |     |     |     | 1   |     |     |     |
 
-    - if symmetric:
+    - if symmetric
 
     |   | Q_v | K_v | V_v | Q_e | K_e | V_e | Q_f | K_f | V_f |
     |---|-----|-----|-----|-----|-----|-----|-----|-----|-----|
@@ -586,16 +586,16 @@ class MeshMultiHeadHodgeDiracAttentionFaces(MeshMultiHeadHodgeDiracAttentionBase
 
         Parameters
         ----------
-        x_e : torch.Tensor
+        x_e  torch.Tensor
             Edge features as tensor of shape (m, d_e).
-        d_1 : torch.Tensor
+        d_1  torch.Tensor
             Incidence matrix (k, m) as a boundary operator from faces to edges.
-        mask : torch.Tensor | None
+        mask  torch.Tensor | None
             A mask tensor. Not supported for now.
 
         Returns
         -------
-        x_f : torch.Tensor
+        x_f  torch.Tensor
             Output tensor of shape (k, d_f).
         """
         if mask is not None:
@@ -644,30 +644,30 @@ def mesh_dirac_attention_v(
 
     Parameters
     ----------
-    v_Q : torch.Tensor
+    v_Q  torch.Tensor
         Vertex features mapped by Q matrix.
-    v_K : torch.Tensor
+    v_K  torch.Tensor
         Vertex features mapped by K matrix.
-    e_Q : torch.Tensor
+    e_Q  torch.Tensor
         Edge features mapped by Q matrix.
-    e_K : torch.Tensor
+    e_K  torch.Tensor
         Edge features mapped by K matrix.
-    e_V : torch.Tensor
+    e_V  torch.Tensor
         Edge features mapped by V matrix.
-    d_0 : torch.Tensor
+    d_0  torch.Tensor
         Incidence matrix (m, n) as a boundary operator taking vertices to edges.
-    v_idx : torch.Tensor
+    v_idx  torch.Tensor
         Indices indicating a local vertex neighborhood as tensor of shape (n, k_v).
-    e_idx : torch.Tensor
+    e_idx  torch.Tensor
         Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-    hodge_type : {'diag', 'full', 'full-linear', 'grouped'}
+    hodge_type  {'diag', 'full', 'full-linear', 'grouped'}
         Whether to calculate a diagonal, a full, linear or grouped hodge matrix.
-    dropout : None | nn.Module
+    dropout  None | nn.Module
         A dropout module.
 
     Returns
     -------
-    _x : torch.Tensor
+    _x  torch.Tensor
         Result of applying mesh attention over vertices.
     None
         No explicit attention matrix is computed.
@@ -725,34 +725,34 @@ def mesh_dirac_attention_e(
 
     Parameters
     ----------
-    v_V : torch.Tensor
+    v_V  torch.Tensor
         Vertex features mapped by V matrix.
-    e_Q : torch.Tensor
+    e_Q  torch.Tensor
         Edge features mapped by Q matrix.
-    e_K : torch.Tensor
+    e_K  torch.Tensor
         Edge features mapped by K matrix.
-    f_Q : torch.Tensor
+    f_Q  torch.Tensor
         Face features mapped by Q matrix.
-    f_K : torch.Tensor
+    f_K  torch.Tensor
         Face features mapped by K matrix.
-    f_V : torch.Tensor
+    f_V  torch.Tensor
         Face features mapped by V matrix.
-    d_0 : torch.Tensor
+    d_0  torch.Tensor
         Incidence matrix (m, n) as a boundary operator taking vertices to edges.
-    d_1 : torch.Tensor
+    d_1  torch.Tensor
         Incidence matrix (k, m) as a boundary operator taking edges to faces.
-    e_idx : torch.Tensor
+    e_idx  torch.Tensor
         Indices indicating a local edge neighborhood as tensor of shape (m, k_e).
-    f_idx : torch.Tensor
+    f_idx  torch.Tensor
         Indices indicating a local face neighborhood as tensor of shape (k, k_f).
-    hodge_type : {'diag', 'full', 'full-linear', 'grouped'}
+    hodge_type  {'diag', 'full', 'full-linear', 'grouped'}
         Whether to calculate a diagonal, a full, linear or grouped hodge matrix.
-    dropout : None | nn.Module
+    dropout  None | nn.Module
         A dropout module.
 
     Returns
     -------
-    _x : torch.Tensor
+    _x  torch.Tensor
         Result of mesh attention
     None
         No explicit attention matrix is computed.
@@ -809,18 +809,18 @@ def mesh_dirac_attention_f(
 
     Parameters
     ----------
-    e_V : torch.Tensor
+    e_V  torch.Tensor
         Edge features mapped by V matrix.
-    d_1 : torch.Tensor
+    d_1  torch.Tensor
         Incidence matrix (k, m) as a boundary operator taking edges to faces.
-    hodge_type : {'diag', 'full', 'full-linear', 'grouped'}
+    hodge_type  {'diag', 'full', 'full-linear', 'grouped'}
         Whether to calculate a diagonal, a full, linear or grouped hodge matrix.
-    dropout : None | nn.Module
+    dropout  None | nn.Module
         A dropout module.
 
     Returns
     -------
-    _x : torch.Tensor
+    _x  torch.Tensor
         Result of mesh attention
     None
         No explicit attention matrix is computed.

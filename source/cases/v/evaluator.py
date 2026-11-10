@@ -1,37 +1,11 @@
 # ========================================================================================
 # EVALUATORS, bf16   —   the precision the vertex-only metrics were measured in
 # ========================================================================================
-"""bf16-autocast evaluation, for `config_v.toml` / `VARIANT=v`.
+"""Evaluation with bf16 autocast for config_v.toml and VARIANT=v.
 
-`source/evaluation/fields.py` and `source/evaluation/lift.py` are the released fp32 evaluators
-and are left exactly as they are. They produced the vef numbers in `results/eval_release/`.
-
-The published vertex-only metrics — mean relative L2 **0.0300**, R2 0.9983, Volume 0.00140,
-Surf 0.00164, C_L 0.0225 — were measured in the origin case `v57_gated_hodge`, whose evaluators
-run the forward pass under `torch.autocast(bfloat16)`:
-
-    with torch.no_grad(), torch.autocast(device.type, dtype=torch.bfloat16):
-        pred = model(*tensors, mask=None)
-
-Evaluating those same weights in fp32 is a valid measurement, but it is a different one, and it
-is not expected to land on 0.0300. This module restores the published precision.
-
-HOW, without touching the released evaluators. Both of them build the network through a single
-module-level name (`fields.build_model`, `lift.build_mesh_opformer_model`) and then call the
-result. Rebinding that name to a factory that returns an autocast-wrapping proxy puts the whole
-forward under autocast, which is exactly what wrapping the call site does: autocast affects how
-individual ops dispatch inside the forward, nothing else. The rebinding is scoped to the call and
-undone afterwards, including on an exception.
-
-The proxy deliberately does NOT subclass nn.Module. A submodule would prefix every key with
-"model.", and `load_state_dict` on the released checkpoints would fail.
-
-Precision is not an architectural property: autocast never changes `param.dtype`, both released
-checkpoints are fp32 on disk, and both load into the same `arch/`. See checkpoints/PROVENANCE.md.
-
-    python eval_fields.py --variant v --out runs/eval_v/fields
-    VARIANT=v bash scripts/run_eval.sh
-"""
+The model forward pass runs under torch.autocast(bfloat16). The shared field and lift
+evaluators are called with a temporary model-builder wrapper. The original builders
+are restored when evaluation ends. Checkpoint parameters remain in fp32."""
 # __deployment_path_bootstrap__
 import os as _o, sys as _s
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
@@ -52,12 +26,10 @@ DTYPE = torch.bfloat16
 
 
 class AutocastModel(object):
-    """Runs the wrapped model's forward under autocast; everything else passes through.
+    """Model proxy that applies autocast to the forward pass.
 
-    Not an `nn.Module` on purpose — see the module docstring. `to()`, `eval()` and `train()`
-    return the proxy rather than the inner model, so the released
-    `model = build(...).to(device.type)` and `model.eval()` keep working on the proxy.
-    """
+    Parameter access and state loading are delegated to the wrapped model.
+    to(), eval(), and train() return this proxy."""
 
     def __init__(self, model, dtype=DTYPE):
         object.__setattr__(self, "_model", model)

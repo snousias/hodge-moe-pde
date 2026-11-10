@@ -1,21 +1,6 @@
 #!/usr/bin/env python
-"""v57_gated_hodge_vef — is `modes = "vef"` actually doing anything?
-
-In v57 the flag was inert: `build_..._model` accepted `modes` and never passed it on, and
-PSDHodgeLayer only ever ran the vertex operator. This case makes it real (L₀ on vertices, L₁ on
-edges, L₂ on faces) so the flag has to be checked, not assumed. Four tests on one real mesh:
-
-  1. BUILD      — parameter count, and modes="v" vs "vef" differ by exactly the e/f operators.
-  2. FORWARD    — finite output; gate rows are a simplex (>=0, sum 1).
-  3. LIVE WIRING— perturb the FACE features x_f and watch the gate move. Under modes="v" the face
-                  stream only ever hits an FFN whose output nothing reads, so the gate cannot
-                  change; under "vef" it reaches the gate through  x_f → L₁(edges) → L₀(vertices)
-                  across two layers. A zero response here means the mode is not wired.
-  4. FOOTPRINT  — real training-mode memory (forward + backward, fp32).
-
-    python diagnostics/verify_vef.py
-"""
-# __deployment_path_bootstrap__  (self-contained: only the deployment root and shared/)
+"""Controller parameter counts, finite outputs, routing weights, face-feature sensitivity, and memory usage."""
+# __deployment_path_bootstrap__  (self-contained only the deployment root and shared/)
 import os as _o, sys as _s, glob as _g
 _ROOT = _o.path.dirname(_o.path.abspath(__file__))
 while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
@@ -43,11 +28,11 @@ m_v = build(**mcfg_v).to(dev)
 n_vef = sum(p.numel() for p in m_vef.parameters())
 n_v = sum(p.numel() for p in m_v.parameters())
 print(f"[1] BUILD    modes='vef' : {n_vef:,} params")
-print(f"             modes='v'   : {n_v:,} params   (delta = {n_vef - n_v:,} = the e/f operators)")
+print(f"             modes='v'    {n_v:,} params   (delta = {n_vef - n_v:,} = the e/f operators)")
 gate = m_vef.hodge_gate
-print(f"             per layer: v_attn={gate.hodge[0].attn is not None}  "
+print(f"             per layer v_attn={gate.hodge[0].attn is not None}  "
       f"e_attn={gate.hodge[0].e_attn is not None}  f_attn={gate.hodge[0].f_attn is not None}")
-assert n_vef > n_v, "modes='vef' added no parameters — the flag is still inert"
+assert n_vef > n_v, "VEF parameter count does not exceed V parameter count"
 
 # ── one real mesh ────────────────────────────────────────────────────────────────────────────
 st = np.load(_o.path.join(_ROOT, "checkpoints", "norm_stats.npz"))
@@ -87,15 +72,15 @@ def gate_of(model, x_f):
 
 torch.manual_seed(0)
 x_f2 = T[2] + 0.5 * torch.randn_like(T[2])
-print("\n[3] LIVE WIRING  (perturb x_f by N(0,0.5); mean |dgate| per vertex)")
+print("\n[3] FACE-FEATURE SENSITIVITY  (perturb x_f by N(0,0.5), mean |dgate| per vertex)")
 for tag, mdl in (("modes='v'  ", m_v), ("modes='vef'", m_vef)):
     mdl.eval()
     d = (gate_of(mdl, x_f2) - gate_of(mdl, T[2])).abs().mean()
-    print(f"      {tag} : {float(d):.3e}")
+    print(f"      {tag}  {float(d):.3e}")
 d_vef = float((gate_of(m_vef, x_f2) - gate_of(m_vef, T[2])).abs().mean())
 d_v_ = float((gate_of(m_v, x_f2) - gate_of(m_v, T[2])).abs().mean())
-assert d_vef > 1e-6 and d_v_ < 1e-9, f"face stream not wired into the gate (vef {d_vef}, v {d_v_})"
-print("      -> faces reach the gate only under 'vef', as intended")
+assert d_vef > 1e-6 and d_v_ < 1e-9, f"face-feature sensitivity outside expected range (vef {d_vef}, v {d_v_})"
+print("      Face-feature perturbation affects VEF routing weights.")
 
 # ── 4. training footprint ────────────────────────────────────────────────────────────────────
 if dev == "cuda":
@@ -106,4 +91,4 @@ if dev == "cuda":
     print(f"\n[4] FOOTPRINT  peak {torch.cuda.max_memory_allocated()/2**30:.2f} GiB "
           f"(fwd+bwd, fp32, N_v={shapes['x_v'][1]}, N_e={shapes['x_e'][1]}, N_f={shapes['x_f'][1]})")
 
-print("\nALL CHECKS PASSED")
+print("\nController checks completed.")

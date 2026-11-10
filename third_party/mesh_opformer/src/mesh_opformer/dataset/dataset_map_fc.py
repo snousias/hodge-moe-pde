@@ -12,13 +12,13 @@ from .utils import sparse_scipy_to_torch
 
 
 try:
-    from mesh_sim.mesh import (  # pyright: ignore[reportMissingImports]
+    from mesh_sim.mesh import (  # pyright ignore[reportMissingImports]
         MeshSignedIncidenceMatrices,
     )
     from mesh_sim.utils.open3d import build_o3d_mesh
     from mesh_sim.utils_ml import (
         extract_mesh_features,
-    )  # pyright: ignore[reportMissingImports]
+    )  # pyright ignore[reportMissingImports]
 except ImportError:
     raise ImportError("Need to install mesh-sim library first.")
 
@@ -82,21 +82,21 @@ class MeshMapDatasetFunctionalCorrespondence(Dataset):
 
         Parameters
         ----------
-        paths_meshs : List[Tuple[str, str]]
+        paths_meshs  List[Tuple[str, str]]
             A list of mesh path tuples.
-        paths_vts : List[Tuple[str, str]]
+        paths_vts  List[Tuple[str, str]]
             A list of paths to functional correspondence `vts` files.
-        paths_evecs : List[Tuple[str, str]]
+        paths_evecs  List[Tuple[str, str]]
             A list of paths to eigenvectors and eigenvalues.
-        paths_geodists : List[Tuple[str, str]]
+        paths_geodists  List[Tuple[str, str]]
             A list of paths to geodistances.
-        transforms : List[str] | None
+        transforms  List[str] | None
             Transformations to be applied on the input mesh data.
-        num_classes: int | None
+        num_classes int | None
             Number of classes. if not available then infer from `labels`.
-        extract_kw : Dict
+        extract_kw  Dict
             Kwargs to be passed in mesh feature extraction.
-        n_fmap : int
+        n_fmap  int
             Number of eigenfunctions to keep for estimating fmap.
         """
         super().__init__()
@@ -123,19 +123,19 @@ class MeshMapDatasetFunctionalCorrespondence(Dataset):
 
         Parameters
         ----------
-        path : str
+        path  str
             A path to a mesh.
 
         Returns
         -------
         Tuple
-            A tuple of tensors representing a mesh. Includes:
-            * `x_v`, `x_e`, `x_f` : features on vertices, edges and faces
-            * `d_0`, `d_1` : edge-vertex, face-edge incidence matrices
-            * `v_idx`, `e_idx`, `f_idx` : neighborhoods on vertices, edges & faces
-        evecs : np.ndarray
+            A tuple of tensors representing a mesh. Includes
+            * `x_v`, `x_e`, `x_f`  features on vertices, edges and faces
+            * `d_0`, `d_1`  edge-vertex, face-edge incidence matrices
+            * `v_idx`, `e_idx`, `f_idx`  neighborhoods on vertices, edges & faces
+        evecs  np.ndarray
             Eigenvectors of the mesh Laplace Beltrami operator.
-        evals : np.ndarray
+        evals  np.ndarray
             Eigenvalues of the mesh Laplace Beltrami operator.
         """
         vertices, faces = pp3d.read_mesh(path)
@@ -170,16 +170,16 @@ class MeshMapDatasetFunctionalCorrespondence(Dataset):
 
         Parameters
         ----------
-        idx : int
+        idx  int
             Indicates a sample of the dataset
 
         Returns
         -------
         Tuple
-            A tuple of tensors representing a mesh. Includes:
-            * `x_v`, `x_e`, `x_f` : features on vertices, edges and faces
-            * `d_0`, `d_1` : edge-vertex, face-edge incidence matrices
-            * `v_idx`, `e_idx`, `f_idx` : neighborhoods on vertices, edges & faces
+            A tuple of tensors representing a mesh. Includes
+            * `x_v`, `x_e`, `x_f`  features on vertices, edges and faces
+            * `d_0`, `d_1`  edge-vertex, face-edge incidence matrices
+            * `v_idx`, `e_idx`, `f_idx`  neighborhoods on vertices, edges & faces
         """
         mesh_path_s, mesh_path_t = self.paths_meshs[idx]
         evecs_path_s, evecs_path_t = self.paths_evecs[idx]

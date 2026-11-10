@@ -3,12 +3,9 @@
 #   main()  — called by ../train.py
 # ========================================================================================
 #!/usr/bin/env python
-"""Training and validation loops, and the CLI entry point.
+"""Training and validation loops for the configured HodgeMoE model.
 
-Part of the v57_gated_hodge_vef case, split out of the former 699-line
-`airfrans_regression_v57_gated_hodge_vef.py` so that ARCHITECTURE / DATA / TRAINING / EVALUATION are
-separable. See README.md for the map.
-"""
+We train the final prediction to match the reference fields and each expert’s auxiliary output to match its assigned target."""
 
 
 import os
@@ -39,8 +36,7 @@ from training.schedules import make_warmup_flat_cosine
 from paths import resolve_data_paths
 from variants import fill_args_or_exit
 
-# Deployment root: the directory holding variants.toml. Located by walking up rather than
-# by counting dirname() levels, so moving this file does not silently break it.
+# Locate the repository root using variants.toml.
 _DEPLOY_ROOT = os.path.dirname(os.path.abspath(__file__))
 while _DEPLOY_ROOT != os.path.dirname(_DEPLOY_ROOT) and not os.path.isfile(
         os.path.join(_DEPLOY_ROOT, "variants.toml")):
@@ -55,14 +51,13 @@ def parse_args():
     parser.add_argument("--out", type=str, default="./runs/")
     parser.add_argument("--variant", type=str, default=None,
                         help="release variant from variants.toml (e.g. v, vef). Supplies "
-                             "--cfg_path when it is not given; an explicit value always wins.")
+                             "--cfg_path when it is not given, an explicit value always wins.")
     parser.add_argument("--cfg_path", type=str, default=None)
     parser.add_argument("--resume_ckpt", type=str, default=None,
                         help="Checkpoint .pth to resume from (loads model + optimizer weights)")
     parser.add_argument("--continue_schedule", action="store_true",
-                        help="vef_v2: with --resume_ckpt, CONTINUE the checkpoint's own LR schedule (restore "
-                             "the scheduler state, run only the remaining epochs to cfg epochs) instead of a "
-                             "fresh schedule. Used by the crash auto-resume launcher.")
+                        help="With --resume_ckpt, restore the scheduler state and run the remaining "
+                             "epochs up to the configured epoch count.")
     parser.add_argument("--stats_path", type=str, default=None,
                         help="Path to existing airfrans_norm_stats.npz (skips recomputation)")
     args = parser.parse_args()
@@ -111,7 +106,7 @@ def initialize_airfrans_datasets(cfg, preloaded_stats=None) -> Tuple[Dict, Dict,
 
     train_names = [os.path.splitext(b)[0] for b in split["train"] if has_pool(b)]
     test_names  = [os.path.splitext(b)[0] for b in split["test"]  if has_pool(b)]
-    print(f"v18_3 official split: {len(train_names)} train / {len(test_names)} test samples "
+    print(f"v18_3 official split {len(train_names)} train / {len(test_names)} test samples "
           f"(pool K={K}, train mesh-augmented, test fixed s0)")
 
     use_bc_injection = dcfg.get("use_bc_injection", True)
@@ -128,10 +123,10 @@ def initialize_airfrans_datasets(cfg, preloaded_stats=None) -> Tuple[Dict, Dict,
             max_samples=dcfg.get("stats_max_samples", None),
             use_bc_injection=use_bc_injection,
         )
-    print("  feat_mean  :", np.round(stats["feat_mean"], 4))
-    print("  feat_std   :", np.round(stats["feat_std"], 4))
-    print("  target_mean:", np.round(stats["target_mean"], 4))
-    print("  target_std :", np.round(stats["target_std"], 4))
+    print("  feat_mean  ", np.round(stats["feat_mean"], 4))
+    print("  feat_std   ", np.round(stats["feat_std"], 4))
+    print("  target_mean", np.round(stats["target_mean"], 4))
+    print("  target_std ", np.round(stats["target_std"], 4))
 
     train_kw = dcfg["train"]["kw"]
     test_kw = dcfg["test"]["kw"]
@@ -171,7 +166,7 @@ def train_epoch(data_loader, model, loss_fn, optimizer, scheduler, epoch, device
     scaler = torch.amp.GradScaler()
     epochs = cfg["train"]["epochs"]
     surf_lambda = cfg["train"].get("surface_loss_lambda", 0.0)
-    # v57_gated_hodge_vef: the distinct vol/surf loss needs the wall mask too (independent of surf_lambda)
+    # v57_gated_hodge_vef the distinct vol/surf loss needs the wall mask too (independent of surf_lambda)
     need_wall   = surf_lambda > 0.0 or cfg["train"].get("distinct_vol_surf", False)
     wall_col    = _wall_col_index(cfg["dataset"].get("feature_cols"))
     agg = {"loss": 0.0, "mae": 0.0}
@@ -187,45 +182,29 @@ def train_epoch(data_loader, model, loss_fn, optimizer, scheduler, epoch, device
 
         # is_wall column is >> 0 in normalised space for wall nodes
         wall_mask = (tensors_gpu[0][:, :, wall_col] > 0.5) if need_wall else None
-        # Loss in fp32 (robust + optional per-case normalisation; see compute_field_loss)
+        # Field loss in fp32 with optional per-case normalization.
         loss = compute_field_loss(pred, target_gpu, cfg, wall_mask=wall_mask)
 
-        # ── v57_gated_hodge_vef: the lift-integral term ─────────────────────────────────────────────────────
-        # The disjoint vol/surf MSE terms cannot see C_L: v51 improved wall-pressure MSE by 27%
-        # while its lift got 42% worse, because MSE is blind to error that is CORRELATED along the
-        # contour and the integral is not. This term constrains the same pressure prediction through
-        # the integral, so the two can no longer be traded off against each other.
+        # Optional squared error of the lift integral.
         lam_cl = float(cfg["train"].get("cl_loss_lambda", 0.0))
         if lam_cl > 0.0 and cl_w is not None:
             l_cl, _ = cl_loss(pred, cl_w, cl_true, cl_b, cfg)
             agg["cl"] = agg.get("cl", 0.0) + float(l_cl.item())
             loss = loss + lam_cl * l_cl
 
-        # ── v57_gated_hodge_vef: LEARNED-analyzer band supervision + gate balance + anti-collapse ──────────
-        # The bands are produced by the model's own Hodge analyzer from the TARGET, so what each
-        # expert is responsible for is itself learned. Completeness (sum_k b_k == y) holds for any
-        # star values, so the analyzer can only redistribute content between bands, never change the
-        # total. `entropy_lambda` opposes the degenerate solution of shovelling all energy into one
-        # band, which would hand the other experts trivial zero targets.
+        # Each expert is trained to reproduce an assigned weighted sum of the components.
         lam_b = float(cfg["train"].get("band_loss_lambda", 0.0))
         if lam_b > 0.0 and getattr(model, "aux", None) and model.analyzer is not None:
-            # fp32 (vef_v2: no autocast anywhere): sparse bmm has no bfloat16 CUDA kernel, and a supervision
-            # target should not carry autocast rounding anyway.
+            # Incidence-matrix products and target decomposition computed in 32-bit floating point.
             bands_t = model.analyzer.bands(target_gpu.float(), tensors_gpu[0].float(),
                                            tensors_gpu[1].float(), tensors_gpu[3])
-            # v57_gated_hodge_vef: STOP-GRADIENT on the band targets. The analyzer no longer receives gradient
-            # from "make the bands easy to predict" — only from the entropy term below. v54a could
-            # not distinguish two explanations for its regression: (i) the analyzer gamed its own
-            # auxiliary loss, or (ii) the balanced decomposition it found is simply worse for fields
-            # that are 90-98% smooth. Detaching removes (i), so v54a vs v57_gated_hodge_vef decides between them.
-            # v57_gated_hodge_vef: atoms -> per-expert bands through the LEARNED assignment. Column-stochastic,
-            # so sum_k target_k = sum_m atom_m = y exactly, whatever it learns.
+            # During training, the atoms are frozen when forming the targets.
+            # The training loss can therefore update the assignment scores without passing gradients through the atoms.
             atoms = bands_t.detach() if cfg["train"].get("detach_band_targets", False) else bands_t
             tgt_bands = model.assign.targets(atoms)
             l_band, l_bal = band_loss(model.aux["bands"].float(), tgt_bands.float(),
                                       model.aux["gate"].float(), cfg)
-            # ONE-SIDED collapse guard on the per-expert band energies (NOT entropy: v54a/b showed
-            # that maximising entropy forces the balance that lost to the fixed lopsided ladder)
+            # Penalty for assigned targets with a very small share of the total squared target norm.
             l_floor, shares = model.analyzer.band_floor_penalty(
                 tgt_bands.float(), min_share=cfg["train"].get("band_min_share"))
             h_ent, _ = model.analyzer.band_energy_entropy(tgt_bands.float())
@@ -239,7 +218,7 @@ def train_epoch(data_loader, model, loss_fn, optimizer, scheduler, epoch, device
                 agg[f"band{k}_energy"] = agg.get(f"band{k}_energy", 0.0) + float(v)
             loss = (loss + lam_b * l_band
                     + float(cfg["train"].get("balance_lambda", 0.0)) * l_bal
-                    + lam_e * l_floor)                    # PENALISE starved bands (one-sided)
+                    + lam_e * l_floor)                    # penalty for small target shares
 
         if device.type == "cpu":
             loss.backward()
@@ -255,7 +234,7 @@ def train_epoch(data_loader, model, loss_fn, optimizer, scheduler, epoch, device
             scheduler.step()
 
         cur_lr = optimizer.param_groups[0]["lr"]
-        m = regression_metrics(pred, target_gpu)      # v57_gated_hodge_vef: fields only (C_L columns stripped)
+        m = regression_metrics(pred, target_gpu)      # v57_gated_hodge_vef fields only (C_L columns stripped)
         agg["loss"] += loss.item()
         agg["mae"] += m["mae"]
         n_batches += 1
@@ -304,7 +283,7 @@ def validate_epoch(data_loader, model, loss_fn, epoch, device, cfg):
 
             m = regression_metrics(pred, target)
             m["loss"] = loss.item()
-            # v57_gated_hodge_vef: track the lift term through training (logged to W&B, not printed per batch)
+            # v57_gated_hodge_vef track the lift term through training (logged to W&B, not printed per batch)
             if cl_w is not None:
                 l_cl_v, cl_pred_v = cl_loss(pred, cl_w, cl_true, cl_b, cfg)
                 m["cl_sq"] = l_cl_v.item()
@@ -368,7 +347,7 @@ def main():
         torch.set_num_interop_threads(4)
         torch.set_num_threads(4)
 
-    print("Device:", device)
+    print("Device", device)
 
     # Load preloaded stats if provided (skips expensive recomputation on resume).
     preloaded_stats = None
@@ -382,7 +361,7 @@ def main():
     model = build_model(**cfg["train"]["model"]).to(device.type)
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"Model parameters: {n_params:,}")
+    print(f"Model parameters {n_params:,}")
 
     loss_fn  = torch.nn.MSELoss()
     _opt = cfg["train"].get("optimizer", "adam").lower()
@@ -391,7 +370,7 @@ def main():
         optimizer = optim.AdamW(model.parameters(), lr=cfg["train"]["lr"], weight_decay=_wd)
     else:
         optimizer = optim.Adam(model.parameters(), lr=cfg["train"]["lr"])
-    print(f"Optimizer: {_opt} (lr={cfg['train']['lr']:g}, weight_decay={_wd:g})")
+    print(f"Optimizer {_opt} (lr={cfg['train']['lr']:g}, weight_decay={_wd:g})")
 
     # Build a fresh scheduler sized for cfg["train"]["epochs"] new epochs.
     sched_cfg = cfg["train"].get("schedule", {})
@@ -409,7 +388,7 @@ def main():
             anneal_strategy=sched_cfg.get("anneal_strategy", "cos"),
         )
         step_per_batch = True
-        print(f"Scheduler: OneCycleLR (max_lr={cfg['train']['lr']:g}, "
+        print(f"Scheduler OneCycleLR (max_lr={cfg['train']['lr']:g}, "
               f"pct_start={sched_cfg.get('pct_start',0.15)}, per-batch over "
               f"{steps_per_epoch*cfg['train']['epochs']} steps)")
     elif sched_cfg.get("type") == "warmup_flat_cosine":
@@ -420,30 +399,24 @@ def main():
             total_epochs=cfg["train"]["epochs"],
             eta_min_ratio=sched_cfg.get("eta_min_ratio", 2e-3),
         )
-        print(f"Scheduler: warmup({sched_cfg.get('warmup_epochs',20)}) + "
+        print(f"Scheduler warmup({sched_cfg.get('warmup_epochs',20)}) + "
               f"flat({sched_cfg.get('flat_epochs',280)}) + cosine")
     else:
         scheduler = optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=cfg["train"]["epochs"], eta_min=1e-6
         )
-        print("Scheduler: CosineAnnealingLR")
+        print("Scheduler CosineAnnealingLR")
 
-    # Resume from checkpoint: restore model + optimizer weights; epoch counter.
+    # Resume from checkpoint restore model + optimizer weights, epoch counter.
     # Scheduler is intentionally rebuilt fresh so the new schedule applies.
     start_epoch = 0
     if args.resume_ckpt:
         ckpt = torch.load(args.resume_ckpt, map_location=device.type, weights_only=False)
         model.load_state_dict(ckpt["state"])
-        # OneCycleLR does NOT hold its own max_lr — `get_lr()` reads `initial_lr` / `max_lr` /
-        # `min_lr` back out of `optimizer.param_groups` every step. `load_state_dict` REPLACES
-        # param_groups wholesale with the checkpoint's, which still carry the PREVIOUS run's
-        # annotations, so the "fresh scheduler" above silently reverts to the old LR magnitudes:
-        # a continuation configured for max_lr=2e-4 was measured ramping to 5.2e-4 by epoch 11,
-        # on its way to the original 1e-3 — a full-strength warm restart of a converged model.
-        # Snapshot what the new scheduler wrote, load the state, then put the annotations back.
+        # OneCycleLR reads learning-rate bounds from optimizer parameter groups.
+        # Restoring optimizer state also restores these bounds.
         if args.continue_schedule:
-            # vef_v2 crash-resume: same run, same schedule -> restore optimizer AND scheduler verbatim,
-            # so the LR picks up exactly where the crashed run left it (no warm restart).
+            # Restore optimizer state and scheduler position for continued training.
             optimizer.load_state_dict(ckpt["optimizer"])
             scheduler.load_state_dict(ckpt["scheduler"])
             for _g, _lr in zip(optimizer.param_groups, scheduler.get_last_lr()):
@@ -480,30 +453,30 @@ def main():
     ckpt_every = cfg["train"].get("ckpt_every", 10)
     run_name = cfg["wandb"]["name"]
     new_epochs = cfg["train"]["epochs"]
-    if args.resume_ckpt and args.continue_schedule:          # vef_v2: only the epochs the schedule has left
+    if args.resume_ckpt and args.continue_schedule:          # vef_v2 only the epochs the schedule has left
         new_epochs = max(0, cfg["train"]["epochs"] - start_epoch)
 
-    # rel_epoch: position within this training run (1..new_epochs), used for scheduler.
-    # abs_epoch: absolute epoch number (start_epoch+1 .. start_epoch+new_epochs), used for checkpoints.
+    # rel_epoch position within this training run (1..new_epochs), used for scheduler.
+    # abs_epoch absolute epoch number (start_epoch+1 .. start_epoch+new_epochs), used for checkpoints.
     for rel_epoch in range(1, new_epochs + 1):
         abs_epoch = start_epoch + rel_epoch
         tr_agg = train_epoch(loader["train"], model, loss_fn, optimizer, scheduler, rel_epoch, device, cfg,
                     step_per_batch=step_per_batch)
         va_agg = validate_epoch(loader["test"], model, loss_fn, rel_epoch, device, cfg)
 
-        # v57_gated_hodge_vef: persist per-epoch metrics (incl. the band / balance terms) to the run folder
+        # v57_gated_hodge_vef persist per-epoch metrics (incl. the band / balance terms) to the run folder
         row = {"epoch": int(abs_epoch), "lr": float(optimizer.param_groups[0]["lr"])}
         row.update({f"train_{k}": float(v) for k, v in (tr_agg or {}).items()})
         row.update({f"val_{k}": float(v) for k, v in (va_agg or {}).items()})
         append_metrics(args.out, row)
 
-        _ck_epoch = abs_epoch if args.continue_schedule else rel_epoch   # vef_v2: keep the ckpt grid on resume
+        _ck_epoch = abs_epoch if args.continue_schedule else rel_epoch   # vef_v2 keep the ckpt grid on resume
         if _ck_epoch % ckpt_every == 0 or rel_epoch == new_epochs:
             save_path = os.path.join(
                 args.out, f"airfrans_{run_name}_ckpt_{abs_epoch}.pth"
             )
             model_save(model, optimizer, scheduler, abs_epoch, save_path)
-            print("Saved:", save_path)
+            print("Saved", save_path)
 
 
 if __name__ == "__main__":

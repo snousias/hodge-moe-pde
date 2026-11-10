@@ -1,6 +1,6 @@
 # ========================================================================================
 # EVALUATION ENTRY POINT
-#   main()  — full test-set evaluation of one or more checkpoints:
+#   main()  — full test-set evaluation of one or more checkpoints
 #             per-case quantitative results, qualitative figures for every case, and the
 #             overall metrics, in one forward pass per case.
 # ========================================================================================
@@ -14,37 +14,13 @@ for _d in (_o.path.join(_ROOT, "source", "shared"), _o.path.join(_ROOT, "source"
     if _d not in _s.path:
         _s.path.insert(0, _d)
 #!/usr/bin/env python
-"""
-Full test-set evaluation: every checkpoint × every official test case.
+"""Evaluate checkpoints on the official AirFRANS test cases.
 
-For each checkpoint this writes, under <out>/<checkpoint-name>/:
-
-    per_case.csv          one row per test case: flow condition, mesh size, per-field rel-L2 /
-                          R² / MSE / MAE / RMSE, AirFRANS Volume / Surf MSE per field, C_L true /
-                          predicted / error
-    test_metrics.npz      same layout as evaluation/fields.py  } so source/shared/check_metrics.py
-    cl_native.npz         same layout as evaluation/lift.py    } reads this folder unchanged
-    summary.json          overall metrics, per-field means, AoA bands, best / worst cases
-    SUMMARY.md            the same, as tables
-    fig/                  overall figures: per-case error histogram, error vs AoA, C_L scatter
-    qual/<case>.png       qualitative figure for EVERY test case (fields, errors, wall pressure)
-    pred/<case>.npz       physical prediction + target per case (--save_pred)
-    check.txt             comparison with the [<variant>.expect] block of variants.toml, when the
-                          checkpoint is a registered variant's checkpoint
-
-With more than one checkpoint, <out>/COMPARISON.md and <out>/comparison.csv rank them.
-
-The metric definitions are imported from the released evaluators, not re-implemented:
-per_channel_metrics (evaluation/fields.py), vol_surf_mse / global_target_std / spearman
-(shared/airfrans_native.py) and mesh_cl (evaluation/lift.py). The numbers therefore match
-scripts/run_eval.sh exactly; the difference is that this script runs ONE forward pass per case
-for both, keeps every per-case value, and draws every case.
-
-Precision follows the variant: `v` is evaluated under bf16 autocast (how its published numbers
-were measured), `vef` in fp32. Override with --precision.
+Outputs include per-case metrics, aggregate metrics, field and error plots, and wall pressure.
+The field, Volume, Surface, and lift metrics use the shared evaluation functions.
+V uses bf16 autocast, VEF uses fp32. --precision overrides the variant precision.
 
     python eval_full.py --variant v --variant vef --out runs/full_eval
-    python eval_full.py --variant vef --ckpt runs/train/*_ckpt_*.pth --out runs/full_eval_sweep
 """
 import os, sys, csv, json, glob, time, hashlib, argparse
 import numpy as np
@@ -92,7 +68,7 @@ def repo_rel(path, root):
 
 
 def ckpt_label(path):
-    """Short folder name for a checkpoint: file stem without the long run prefix."""
+    """Short folder name for a checkpoint file stem without the long run prefix."""
     stem = os.path.splitext(os.path.basename(path))[0]
     for pre in ("airfrans_",):
         if stem.startswith(pre):
@@ -127,7 +103,7 @@ def draw_case(job):
     pos, faces, wall = z["pos"], z["faces"], z["wall"].astype(bool)
     pred, targ = z["pred"], z["target"]
     tri = mtri.Triangulation(pos[:, 0], pos[:, 1], faces)
-    # view: the airfoil and its near wake, where the fields vary
+    # view the airfoil and its near wake, where the fields vary
     xlim, ylim = (-0.4, 1.6), (-0.45, 0.45)
     near = (pos[:, 0] > xlim[0]) & (pos[:, 0] < xlim[1]) & (pos[:, 1] > ylim[0]) & (pos[:, 1] < ylim[1])
 
@@ -212,7 +188,7 @@ def overall_figures(rows, cl_true, cl_pred, fig_dir, label):
     fig, ax = plt.subplots(figsize=(8, 4.5))
     ax.boxplot([per_field[:, c] for c in range(4)], showfliers=True)
     ax.set_xticks(range(1, 5), FIELD_TEX); ax.set_yscale("log")
-    ax.set_ylabel("per-case rel-L2"); ax.set_title(f"{label}: per-field error over the test set")
+    ax.set_ylabel("per-case rel-L2"); ax.set_title(f"{label} per-field error over the test set")
     ax.grid(alpha=0.3, axis="y"); fig.tight_layout()
     fig.savefig(os.path.join(fig_dir, "per_field_box.png"), dpi=110); plt.close(fig)
 
@@ -232,7 +208,7 @@ def evaluate_checkpoint(ckpt, cfg_path, stats, out, precision, cache_dir, qual, 
     test_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in test_names]
     train_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in train_names]
     if len(test_names) != len(split["test"]):
-        print(f"WARNING: only {len(test_names)} of {len(split['test'])} test meshes found in {pool_dir}")
+        print(f"WARNING only {len(test_names)} of {len(split['test'])} test meshes found in {pool_dir}")
     std_glob = global_target_std(train_paths)
 
     st = np.load(stats)
@@ -394,21 +370,21 @@ def evaluate_checkpoint(ckpt, cfg_path, stats, out, precision, cache_dir, qual, 
                 buf.write(f"\nPER-CASE agreement with {repo_rel(ref_dir, root)}\n")
                 if rm.shape == mm.shape:
                     d = np.abs(rm[:, :, 4].mean(1) - mm[:, :, 4].mean(1))
-                    buf.write(f"  per-case rel-L2: max |Δ| {d.max():.2e}, mean |Δ| {d.mean():.2e} "
+                    buf.write(f"  per-case rel-L2 max |Δ| {d.max():.2e}, mean |Δ| {d.mean():.2e} "
                               f"over {len(d)} cases\n")
                 else:
-                    buf.write(f"  shapes differ: reference {rm.shape} vs measured {mm.shape}\n")
+                    buf.write(f"  shapes differ reference {rm.shape} vs measured {mm.shape}\n")
                 cf = os.path.join(ref_dir, "cl_native.npz")
                 if os.path.isfile(cf):
                     rc = np.load(cf)["cl_pred"]
                     if rc.shape == cl_p.shape:
-                        buf.write(f"  per-case C_L pred: max |Δ| {np.abs(rc - cl_p).max():.2e}\n")
+                        buf.write(f"  per-case C_L pred max |Δ| {np.abs(rc - cl_p).max():.2e}\n")
             open(os.path.join(out, "check.txt"), "w").write(buf.getvalue())
             print(buf.getvalue())
             summary["check_failed"] = int(failed) if failed is not None else None
             json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=2)
-        except Exception as e:                                   # never lose the evaluation
-            print(f"  reference check skipped: {e}")
+        except Exception as e:                                   # retain evaluation output when the reference comparison fails
+            print(f"  reference check skipped {e}")
 
     o = summary["overall"]
     print(f"  OVERALL rel-L2 {o['rel_l2']:.4f} | R² {o['r2']:.4f} | Volume {o['volume']:.5f} | "
@@ -422,20 +398,21 @@ def write_summary_md(s, path, label):
     o = s["overall"]; L = []
     A = L.append
     A(f"# Full test-set evaluation — {label}\n")
-    A(f"- Checkpoint: `{s['checkpoint']}` (epoch {s['epoch']}, SHA-256 `{s['checkpoint_sha256'][:16]}…`)")
-    A(f"- Config: `{s['config']}` · modes `{s['modes']}` · precision **{s['precision']}** · "
+    A(f"- Checkpoint `{s['checkpoint']}` (epoch {s['epoch']}, SHA-256 `{s['checkpoint_sha256'][:16]}…`)")
+    A(f"- Config `{s['config']}` · modes `{s['modes']}` · precision **{s['precision']}** · "
       f"{s['params']:,} parameters")
-    A(f"- Test cases: **{s['n_cases']}** (official AirFRANS `full` split, fixed `__s0` meshes)\n")
+    A(f"- Test cases **{s['n_cases']}** (official AirFRANS `full` split, fixed `__s0` meshes)\n")
     A("## Overall\n")
     A("| rel-L2 (mean) | rel-L2 (median) | rel-L2 (90th pct) | R² | Volume | Surf | C_L rel-L2 | ρ_L | mean abs C_L error |")
     A("|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     A(f"| **{o['rel_l2']:.4f}** | {o['rel_l2_median']:.4f} | {o['rel_l2_p90']:.4f} | {o['r2']:.4f} | "
       f"{o['volume']:.5f} | {o['surf']:.5f} | {o['cl_rel_l2']:.4f} | {o['rho_l']:.5f} | "
       f"{o['cl_mean_abs_err']:.4f} |\n")
-    A("rel-L2 and R² are per-case values in physical units, averaged over the 4 fields and the test "
-      "cases. Volume / Surf are the AirFRANS-native MSE of fields normalised by the global training "
-      "std, on non-wall / wall vertices. C_L is the mesh-native pressure-integral lift (see README: "
-      "about twice the physical AirFRANS lift; compare only like with like).\n")
+    A("Per-field relative L2 and R² are evaluated in physical units. The aggregate is the mean over "
+      "the four fields. Volume and Surface use the training-set target standard deviations and the "
+      "non-wall and wall vertices, respectively. C_L uses the wall-band pressure integral described "
+      "in [Results](../../README.md). Its values are approximately twice the lift coefficients "
+      "computed by the AirFRANS library.\n")
     A("## Per field\n")
     A("| Field | rel-L2 | R² | MSE | MAE | RMSE | Volume MSE | Surf MSE |")
     A("|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -449,7 +426,7 @@ def write_summary_md(s, path, label):
     for b in s["aoa_bands"]:
         A(f"| {b['band']} | {b['n']} | {b['rel_l2']:.4f} | {b['p_l2rel']:.4f} | "
           f"{b['nut_l2rel']:.4f} | {b['cl_rel_l2']:.4f} |")
-    for title, key in [("Worst 10 cases", "worst_cases"), ("Best 5 cases", "best_cases")]:
+    for title, key in [("Ten cases with the highest mean relative L2", "worst_cases"), ("Five cases with the lowest mean relative L2", "best_cases")]:
         A(f"\n## {title}\n")
         A("| Case | U∞ (m/s) | AoA (°) | rel-L2 | abs C_L error | figure |")
         A("|---|---:|---:|---:|---:|---|")
@@ -457,10 +434,10 @@ def write_summary_md(s, path, label):
             A(f"| `{c['case']}` | {c['u_inf']:.1f} | {c['aoa_deg']:.2f} | {c['rel_l2']:.4f} | "
               f"{c['cl_abs_err']:.4f} | [png](qual/{c['case']}.png) |")
     A("\n## Files\n")
-    A("- `per_case.csv`: every metric for every case · `summary.json`: this page as data")
-    A("- `test_metrics.npz`, `cl_native.npz`: same layout as `scripts/run_eval.sh` "
+    A("- `per_case.csv` every metric for every case · `summary.json` this page as data")
+    A("- `test_metrics.npz`, `cl_native.npz` same layout as `scripts/run_eval.sh` "
       "(readable by `source/shared/check_metrics.py`)")
-    A("- `fig/overview.png`, `fig/per_field_box.png` · `qual/<case>.png`: one figure per test case")
+    A("- `fig/overview.png`, `fig/per_field_box.png` · `qual/<case>.png` one figure per test case")
     open(path, "w").write("\n".join(L) + "\n")
 
 
@@ -476,7 +453,7 @@ def write_comparison(summaries, out):
                        + [s["overall"][k] for k in keys]
                        + [s["per_field"][k]["l2rel"] for k in FIELD_KEYS])
     L = ["# Checkpoint comparison — full official test set\n",
-         "Bold = best in column. Each row links to its own SUMMARY.md.\n",
+         "Bold indicates the lowest error or highest correlation in each column. Each row links to its SUMMARY.md.\n",
          "| Checkpoint | modes | precision | epoch | rel-L2 | R² | Volume | Surf | C_L rel-L2 | ρ_L | "
          "u_x | u_y | p | ν_t |",
          "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -496,17 +473,17 @@ def write_comparison(summaries, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--variant", action="append", default=[],
-                    help="registered variant (v, vef); repeatable. Evaluates its released "
+                    help="registered variant (v, vef), repeatable. Evaluates its released "
                          "checkpoint, or the --ckpt files with its config.")
-    ap.add_argument("--cfg_path", default=None, help="config for --ckpt (instead of --variant)")
+    ap.add_argument("--cfg_path", default=None, help="configuration path for --ckpt")
     ap.add_argument("--ckpt", nargs="*", default=[],
                     help="checkpoint files, globs or run folders (all *.pth inside)")
-    ap.add_argument("--stats", default=None, help="norm stats (default: the variant's / checkpoints/norm_stats.npz)")
+    ap.add_argument("--stats", default=None, help="norm stats (default the variant's / checkpoints/norm_stats.npz)")
     ap.add_argument("--out", default="runs/full_eval")
     ap.add_argument("--precision", choices=["auto", "fp32", "bf16"], default="auto",
-                    help="auto: bf16 for variant v (its published precision), fp32 otherwise")
+                    help="auto bf16 for variant v (its published precision), fp32 otherwise")
     ap.add_argument("--cache_dir", default=None, help="geometry cache for the test meshes (overrides the config)")
-    ap.add_argument("--qual", type=int, default=-1, help="qualitative figures: -1 = every case (default), N = first N, 0 = none")
+    ap.add_argument("--qual", type=int, default=-1, help="qualitative figures -1 = every case (default), N = first N, 0 = none")
     ap.add_argument("--save_pred", action="store_true", help="keep pred/<case>.npz (≈0.1 MB per case)")
     ap.add_argument("--workers", type=int, default=8, help="processes drawing the figures")
     args = ap.parse_args()
@@ -528,7 +505,7 @@ def main():
 
     jobs = []                                     # (ckpt, cfg, stats, variant)
     if not args.variant and not ckpts:
-        args.variant = sorted(registry)           # nothing given: every released checkpoint
+        args.variant = sorted(registry)           # nothing given every released checkpoint
     if args.variant and not ckpts:
         for v in args.variant:
             r = resolve_variant(v, root)

@@ -1,7 +1,7 @@
 """
 Smoke tests for geodesic-ring neighbourhoods + ring attention.
 
-Run:  conda run -n hodgeformer python -m pytest packages/mesh_opformer_geodesic/tests -q
+Run  conda run -n hodgeformer python -m pytest packages/mesh_opformer_geodesic/tests -q
 (requires mesh_sim's graphblas stack + mesh_opformer in the env)
 """
 import numpy as np
@@ -55,7 +55,7 @@ def test_ring_neighbourhood_shapes_and_selfslot():
     for i in range(n):
         r = v_ring[i]; r = r[r >= 0]
         assert (np.diff(r) >= 0).all()
-    # far rings actually present (multi-scale, not a 1-ring ball)
+    # Presence of entries from farther graph-hop rings.
     assert v_ring.max() >= 3
 
 
@@ -75,7 +75,7 @@ def test_metric_ring_shapes_selfslot_and_bands():
     v_idx, v_ring = out["v_idx"], out["v_ring"]
     N = n * n
     assert v_idx.shape == (N, 24) and v_ring.shape == (N, 24)
-    # slot 0 is the element itself, ring 0 (guaranteed even though near neighbours share band 0)
+    # Slot 0 contains the element itself with ring ID 0.
     assert (v_idx[np.arange(N), 0] == np.arange(N)).all()
     assert (v_ring[np.arange(N), 0] == 0).all()
     # distance-ring labels span 0 (self) .. n_rings (the n_rings bands are rings 1..n_rings)

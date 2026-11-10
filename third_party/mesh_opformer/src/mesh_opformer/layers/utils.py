@@ -10,9 +10,9 @@ def clones(module, N):
 
     Parameters
     ----------
-    module : nn.Module
+    module  nn.Module
         An `nn.Module` instance to be copied.
-    N : int
+    N  int
         Number of copies.
 
     Returns
@@ -29,7 +29,7 @@ def validate_modes(modes):
 
     Parameters
     ----------
-    modes : Tuple[str]
+    modes  Tuple[str]
         The mesh elements 'v', 'e' or 'f' on which attention operations
         will be defined. Any combination of these flags is valid, e.g.
         "ve" creates learnable layers for nodes and edges.

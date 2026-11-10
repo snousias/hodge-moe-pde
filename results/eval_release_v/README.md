@@ -11,28 +11,22 @@ Arrays and logs for `checkpoints/hodgemoe_v_best_ep380.pth`. The matching direct
 | `lift.log` | console output of the lift evaluation at epoch 380 |
 | `train_metrics.csv` | per-epoch training and validation curves of the run, epochs 1–400 |
 
-## Where these came from
+## Source
 
-Unlike `../eval_release/`, these files were **not** produced by `scripts/run_eval.sh` in this
-folder. They were copied from the origin case `cases/v57_gated_hodge` in the parent repository,
-from `runs/v57_gated_hodge/`:
+These files were copied from `runs/v57_gated_hodge/` in the parent repository.
 
 | file here | origin file |
 |---|---|
 | `test_metrics.npz` | `eval_sweep/ckpt_380/test_metrics.npz` |
 | `cl_native.npz` | `eval_cl_ckpt380/cl_native.npz` |
 | `sweep_summary.txt` | `eval_sweep/summary.txt` |
-| `lift.log` | `eval_cl_ckpt380.log`, with the repeated sparse-tensor `UserWarning` lines removed |
+| `lift.log` | `eval_cl_ckpt380.log`, with repeated sparse-tensor `UserWarning` lines removed |
 | `train_metrics.csv` | `metrics.csv` |
 
-The origin evaluation code runs the forward pass under `torch.autocast(bfloat16)`; the evaluation
-code in this deployment is fp32. Re-running `scripts/run_eval.sh` on these weights is therefore not
-expected to reproduce the numbers in these files exactly. See `checkpoints/PROVENANCE.md`,
-"Precision".
-
-There are no `fields.log` or qualitative figures for this checkpoint in this folder; the per-field
-numbers are in `sweep_summary.txt` under `---- ckpt_380 ----`, and the paper's qualitative figure
-for this configuration is reproduced in its supplementary material.
+The reference evaluation and the `v` evaluators use `torch.autocast(bfloat16)`.
+See `checkpoints/PROVENANCE.md`, "Precision".
+Per-field results are in `sweep_summary.txt` under `---- ckpt_380 ----`.
+The paper includes the qualitative figure for this configuration in its supplementary material.
 
 ## Reading `sweep_summary.txt`
 

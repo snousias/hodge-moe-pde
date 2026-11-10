@@ -1,39 +1,8 @@
 # ========================================================================================
-# COMPONENT of arch/ — the frequency experts and the gate mixing. Built by arch.model.
+# Architecture component the frequency experts and the gate mixing. Built by arch.model.
 # ========================================================================================
 #!/usr/bin/env python
-"""v57_gated_hodge_vef — frequency-banded mixture of experts (vanilla transformers only).
-
-Motivation. The whole v50-v52 line is one undifferentiated stack that must represent the smooth
-far-field and the sharp near-wall structure with the same weights. The measured error is wildly
-uneven across that spectrum: nu_t sits at rel-L2 ~0.10 while u_x is ~0.006, and the suction peak /
-boundary layer are exactly the high-graph-frequency content that the Hodge line's smoothing bias
-mis-specified. v57_gated_hodge_vef gives each frequency band its own expert.
-
-Two pieces:
-
-  1. BANDS — `band_decompose` splits the target on the MESH GRAPH using the symmetric normalised
-     adjacency `S = D^-1/2 (A + I) D^-1/2`, a low-pass operator:
-
-         b_0 = S^m0 y                     lowest  (far-field / bulk)
-         b_k = S^mk y - S^m(k-1) y        middle bands
-         b_K = y - S^mK y                 highest (boundary layer, suction peak, wake)
-
-     with a decreasing smoothing ladder m0 > m1 > ... The bands sum to y EXACTLY, so the
-     decomposition is lossless and the auxiliary loss cannot bias the total.
-
-     Note the mesh is used only to DEFINE the target bands (a preprocessing step). The model itself
-     never sees mesh structure — v57_gated_hodge_vef stays a pure point transformer like v50/v51/v52.
-
-  2. EXPERTS — `FrequencyMoE`: K vanilla-transformer stacks, each fed Fourier positional features at
-     its own spatial scale, plus a per-node softmax gate. Expert k is pinned to band k by an
-     auxiliary head; the gated sum is what the field loss sees.
-
-Why the gate AND the auxiliary loss: the gate alone gives a mixture with no reason for any expert to
-specialise (experts collapse to near-identical functions), and the auxiliary loss alone gives a fixed
-additive decomposition with no ability to vary the mix per node. Together the experts specialise and
-the model still chooses how much of each band a given vertex needs.
-"""
+"""Each expert combines the shared embedding with fixed Fourier positional features and produces both a latent representation and an auxiliary prediction."""
 import numpy as np
 import torch
 import torch.nn as nn
@@ -45,8 +14,7 @@ _ACT = {"relu": nn.ReLU, "gelu": nn.GELU, "silu": nn.SiLU}
 
 # ── band decomposition ────────────────────────────────────────────────────────────────────
 def smoothing_operator(faces, n_vert):
-    """Symmetric normalised adjacency with self-loops, S = D^-1/2 (A + I) D^-1/2 (CSR).
-    Spectrum in (-1, 1]; repeated application is a low-pass filter on the mesh graph."""
+    """Normalised adjacency with self-loops (CSR). Repeated application smooths the mesh graph."""
     f = np.asarray(faces, dtype="int64")
     e0 = np.concatenate([f[:, 0], f[:, 1], f[:, 2], np.arange(n_vert)])
     e1 = np.concatenate([f[:, 1], f[:, 2], f[:, 0], np.arange(n_vert)])
@@ -58,19 +26,11 @@ def smoothing_operator(faces, n_vert):
 
 
 def band_decompose(faces, y, ladder=(2, 8, 32)):
-    """Split y (N,C) into len(ladder)+1 frequency bands that sum to y EXACTLY.
+    """Split y (N,C) into len(ladder)+1 components.
 
-    `ladder` = smoothing counts, ASCENDING. With (2, 8, 32):
-
-        L2 = S^2 y,  L8 = S^8 y,  L32 = S^32 y
-        b0 = L32            lowest frequency (bulk / far field)
-        b1 = L8  - L32
-        b2 = L2  - L8
-        b3 = y   - L2       highest frequency (boundary layer, suction peak, wake)
-
-    Returns (N, C, K) with band 0 the smoothest. Smoothing is applied INCREMENTALLY, so the cost is
-    max(ladder) sparse mat-vecs, not their sum.
-    """
+    The components are the most averaged field, the differences between consecutive averaged
+    fields, and the difference between the reference field and the least averaged one.
+    Returns (N,C,K), ordered from the most smoothed component to the residual."""
     y = np.asarray(y, dtype="float64")
     S = smoothing_operator(faces, y.shape[0])
     ladder = sorted(int(m) for m in ladder)
@@ -79,7 +39,7 @@ def band_decompose(faces, y, ladder=(2, 8, 32)):
         for _ in range(m - done):
             cur = S @ cur
         done = m
-        lows.append(cur.copy())                       # lows ascending in smoothing: [L2, L8, L32]
+        lows.append(cur.copy())                       # lows ascending in smoothing [L2, L8, L32]
     bands = [lows[-1]]                                # lowest frequency
     for i in range(len(lows) - 2, -1, -1):
         bands.append(lows[i] - lows[i + 1])           # band-pass differences
@@ -88,28 +48,15 @@ def band_decompose(faces, y, ladder=(2, 8, 32)):
 
 
 class LearnableAssignment(torch.nn.Module):
-    """Learns WHICH frequencies each expert owns.
+    """Given M=9 atoms and K=8 experts, the target of each expert is a weighted sum of the atoms.
 
-    v53 hard-wired expert k to band k of a hand-picked ladder (2, 8, 32). There is no reason the data
-    should agree with that split. v57_gated_hodge_vef instead decomposes the target into M FINE atoms (a dyadic
-    ladder) and learns a K x M assignment: expert k's target is
-
-        t_k = sum_m P[k, m] * atom_m
-
-    with `P = softmax over EXPERTS (dim 0)`, i.e. each COLUMN sums to 1. That is the key property:
-    every atom's mass is fully distributed across experts, so
-
-        sum_k t_k = sum_m atom_m = y      EXACTLY, for any value of the learned parameters.
-
-    Completeness therefore never depends on training — only WHO owns WHAT does. An expert may take
-    several adjacent atoms, split one with a neighbour, or (if `entropy_lambda` > 0) be pushed
-    towards crisp ownership.
-    """
+    A softmax function across experts converts the scores of each atom into nonnegative weights.
+    The assignment can combine several atoms in one expert target or distribute one atom across several targets."""
 
     def __init__(self, n_experts, n_atoms, init_groups=None, temperature=1.0):
         super().__init__()
         logits = torch.zeros(n_experts, n_atoms)
-        if init_groups:                       # start from a sensible grouping, e.g. v53's
+        if init_groups:                       # initialize the specified assignment groups
             for k, atoms in enumerate(init_groups):
                 for m in atoms:
                     if 0 <= m < n_atoms:
@@ -126,15 +73,14 @@ class LearnableAssignment(torch.nn.Module):
         return torch.einsum("bncm,km->bnck", atoms, self.P.to(atoms.dtype))
 
     def entropy(self):
-        """Mean column entropy in nats; 0 = every atom owned by exactly one expert."""
+        """Mean column entropy in nats, 0 = every atom owned by exactly one expert."""
         P = self.P.clamp_min(1e-9)
         return float(-(P * P.log()).sum(dim=0).mean())
 
 
 # ── model ─────────────────────────────────────────────────────────────────────────────────
 class FourierFeatures(nn.Module):
-    """Fixed sin/cos positional features at ONE spatial scale — the frequency prior handed to an
-    expert. Scale sigma sets the wavelength the expert can resolve cheaply."""
+    """Fixed Fourier positional features."""
     def __init__(self, sigma, n_freq=8, in_dim=2):
         super().__init__()
         self.register_buffer("B", torch.randn(in_dim, n_freq) * sigma)
@@ -165,11 +111,7 @@ class VanillaTransformerBlock(nn.Module):
         return x + self.drop(self.ff(self.n2(x)))
 
     def _attend(self, y):
-        """Exactly self.attn(y, y, y, need_weights=False), with the same parameters, in fp32 without the
-        N x N matrix. vef_v2 trains in fp32 (no autocast): FlashAttention has no fp32 kernel, so SDPA fell
-        back to the math path (17.5 GiB OOM at N_v=4755). The memory-efficient kernel works in fp32 but
-        needs head_dim % 4 == 0 and here head_dim = 88/8 = 11, so q/k/v are zero-padded to 12 — a zero
-        column adds nothing to q·k or to the weighted sum of v — with the scale kept at 1/sqrt(11)."""
+        """Compute self-attention in fp32 using the existing attention parameters."""
         mha = self.attn
         B, N, d = y.shape
         h = mha.num_heads; hd = d // h
@@ -185,8 +127,7 @@ class VanillaTransformerBlock(nn.Module):
 
 
 class Expert(nn.Module):
-    """One frequency expert: Fourier features at its scale -> project -> vanilla transformer stack.
-    `band_head` reads its own band prediction out, which is what the auxiliary loss pins."""
+    """Each expert combines the shared embedding with fixed Fourier positional features and produces both a latent representation and an auxiliary prediction."""
     def __init__(self, d_model, d_expert, n_blocks, heads, d_hidden, sigma, n_freq,
                  out_channels, dropout=0.1, activation="gelu"):
         super().__init__()
@@ -222,9 +163,7 @@ class FrequencyMoE(nn.Module):
         self.drop = nn.Dropout(dropout)
 
     def forward(self, h, pos, gate_logits=None):
-        # v57: the gate can be supplied by the HODGE BRANCH instead of the internal MLP. The internal
-        # gate is kept so the module still works standalone (and so v55 vs v57 differs only in WHO
-        # decides the routing, not in what the experts are).
+        # Use controller logits when supplied, otherwise use the internal MLP gate.
         g = torch.softmax(self.gate(h) if gate_logits is None else gate_logits, dim=-1)
         outs, bands = [], []
         for k, ex in enumerate(self.experts):

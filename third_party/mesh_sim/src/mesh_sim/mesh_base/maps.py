@@ -13,19 +13,19 @@ def face_to_edge(
 
     Parameters
     ----------
-    e2f : scipy.sparse.csc_matrix
+    e2f  scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    f_idx : int, slice, np.ndarray
+    f_idx  int, slice, np.ndarray
         Face index or indices to get edge indices for.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns
     -------
-    e_idx : np.ndarray
+    e_idx  np.ndarray
         An array of shape `(n_f, 3)` with the edge indices
         for each face, where `n_f` the number of faces.
-    e_sgn : np.ndarray
+    e_sgn  np.ndarray
         An array of shape `(n_f, 3)` with the edge signs
         for each face, where `n_f` the number of faces.
     """
@@ -60,16 +60,16 @@ def edge_to_face(
 
     Parameters
     ----------
-    e2f : scipy.sparse.csr_matrix
+    e2f  scipy.sparse.csr_matrix
         An edge-to-face incidence matrix in `csr` format.
-    e_idx : int, slice, np.ndarray
+    e_idx  int, slice, np.ndarray
         Edge index or indices to get their face indices.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns
     -------
-    f_idx : List[np.ndarray]
+    f_idx  List[np.ndarray]
         A list with arrays with the face indices for each
         edge.
     """
@@ -101,19 +101,19 @@ def edge_to_vtx(
 
     Parameters
     ----------
-    v2e : scipy.sparse.csc_matrix
+    v2e  scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e_idx : int, slice, list, np.ndarray or None
+    e_idx  int, slice, list, np.ndarray or None
         Edge index or indices to get vertex indices for.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns
     -------
-    v_idx : np.ndarray
+    v_idx  np.ndarray
         An array of shape `(n_e, 2)` with the vertex indices
         of each edge, where `n_e` the number of edges.
-    v_sgn : np.ndarray
+    v_sgn  np.ndarray
         An array of shape `(n_e, 2)` with the vertex signs
         of each edge, where `n_e` the number of edges.
     """
@@ -148,16 +148,16 @@ def vtx_to_edge(
 
     Parameters
     ----------
-    v2e : scipy.sparse.csr_matrix
+    v2e  scipy.sparse.csr_matrix
         A vertex-to-edge incidence matrix in `csr` format.
-    v_idx : int, slice, np.ndarray
+    v_idx  int, slice, np.ndarray
         Vertex index or indices to get their edge indices.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns
     -------
-    e_idx : List[np.ndarray]
+    e_idx  List[np.ndarray]
         A list with arrays with the edge indices for each
         vertex.
     """
@@ -189,11 +189,11 @@ def face_to_vtx(
 
     Parameters
     ----------
-    v2f : scipy.sparse.csc_matrix
+    v2f  scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
-    f_idx : int, slice, np.ndarray
+    f_idx  int, slice, np.ndarray
         Face index or indices to get their vertices.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns
@@ -232,11 +232,11 @@ def vtx_to_face(
 
     Parameters
     ----------
-    v2f : scipy.sparse.csr_matrix
+    v2f  scipy.sparse.csr_matrix
         A vertex-to-face incidence matrix in `csr` format.
-    v_idx : int, slice, np.ndarray
+    v_idx  int, slice, np.ndarray
         Vertex index or indices to get their associating faces.
-    return_sparse : bool
+    return_sparse  bool
         Whether to return a sparse matrix.
 
     Returns

@@ -18,31 +18,23 @@
 #   sweep   evaluate every EVERY-th checkpoint of that training run and select the best by
 #           mean rel-L2 — the protocol that chose the released checkpoints.
 #   eval    field metrics (rel-L2, R2, Volume, Surf) + mesh-native lift (C_L, rho_L) for the
-#           checkpoint in hand: the one `sweep` selected, or the released one.
+#           checkpoint in hand the one `sweep` selected, or the released one.
 #   check   compare those metrics with `[<variant>.expect]` in variants.toml and print a
 #           PASS/FAIL table.
 #
-# Other knobs:
+# Other knobs
 #   VARIANTS=v,vef     which variants to run (default both, in that order)
 #   OUT_ROOT=runs/verify   where everything is written
-#   CKPT_v=... CKPT_vef=...  evaluate a specific checkpoint instead of the released one
+#   CKPT_v=... CKPT_vef=...  select checkpoints for evaluation
 #   EVERY=20 EPOCHS=400      checkpoint sweep spacing and range
 #   N_QUAL=6           qualitative figures per variant
 #   PYTHON=/path/to/python
 #
-# WHAT "VERIFY THE PAPER METRICS" MEANS HERE. For `v` the reference is the paper's headline
-# vertex-only row. Its published numbers were measured under bf16 autocast and this code
-# evaluates in fp32, so its tolerance is deliberately looser; the table prints the observed
-# difference for every metric. For `vef` the reference is this repository's own measurement of
-# its checkpoint, NOT the paper's supplementary VEF row — that row is a different run (0.0359 at
-# epoch 560) and this checkpoint is not expected to reproduce it. `variants.toml` states the
-# source of every reference number next to it.
-#
-# Each variant's result folder ends up as:
-#   $OUT_ROOT/<variant>/final/   the checkpoint that was evaluated, its norm stats, the metric
-#                               arrays, the per-epoch curves if it was trained here, the check
-#                               table, and a MANIFEST.txt recording what produced them.
-# =====================================================================================
+# Reference metrics are specified in variants.toml.
+# V refers to the vertex-only model in the paper and uses bf16 autocast.
+# VEF refers to this repository's epoch-400 fp32 checkpoint. The paper reports a
+# separate VEF run at epoch 560. Checks use the tolerances specified in the registry.
+
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -73,11 +65,11 @@ has_stage() { case ",$STAGES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 say() { echo "$*" | tee -a "$LOG"; }
 rule() { say "---------------------------------------------------------------------------"; }
 
-# Fail before spending hours if a stage name is misspelt.
+# Validate stage names before starting the selected workflow.
 for s in ${STAGES//,/ }; do
     case "$s" in
         train|sweep|eval|check) ;;
-        *) echo "unknown stage '$s'. Valid stages: train, sweep, eval, check" >&2; exit 2 ;;
+        *) echo "unknown stage '$s'. Valid stages train, sweep, eval, check" >&2; exit 2 ;;
     esac
 done
 for v in ${VARIANTS//,/ }; do
@@ -85,10 +77,10 @@ for v in ${VARIANTS//,/ }; do
 done
 
 say "HodgeMoE verification"
-say "  variants : $VARIANTS"
-say "  stages   : $STAGES"
-say "  output   : $OUT_ROOT"
-say "  started  : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+say "  variants   $VARIANTS"
+say "  stages     $STAGES"
+say "  output     $OUT_ROOT"
+say "  started    $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 say ""
 "$PYTHON" source/shared/variants.py --list | tee -a "$LOG"
 
@@ -118,15 +110,15 @@ for VARIANT in ${VARIANTS//,/ }; do
             bash scripts/run_train.sh 2>&1 | tee -a "$LOG"
         STATS="$TRAIN_DIR/airfrans_norm_stats.npz"
         CKPT="$(ls -1 "$TRAIN_DIR"/*_ckpt_"$EPOCHS".pth 2>/dev/null | head -1 || true)"
-        [ -n "$CKPT" ] || { say "[train] FAILED: no checkpoint at epoch $EPOCHS in $TRAIN_DIR"; exit 1; }
+        [ -n "$CKPT" ] || { say "[train] FAILED no checkpoint at epoch $EPOCHS in $TRAIN_DIR"; exit 1; }
         PROVENANCE="trained here, final epoch $EPOCHS"
-        say "[train] final checkpoint: $CKPT"
+        say "[train] final checkpoint $CKPT"
     fi
 
     # ── sweep ───────────────────────────────────────────────────────────────────────────
     if has_stage sweep; then
         if [ ! -d "$TRAIN_DIR" ]; then
-            say "[sweep] skipped: no training run at $TRAIN_DIR (add the train stage, or point"
+            say "[sweep] skipped no training run at $TRAIN_DIR (add the train stage, or point"
             say "        RUN at an existing run and use scripts/sweep_eval.sh directly)"
         else
             say "[sweep] every ${EVERY} epochs up to ${EPOCHS} -> $SWEEP_DIR"
@@ -142,7 +134,7 @@ for VARIANT in ${VARIANTS//,/ }; do
                     say "[sweep] selected epoch $BEST_EP -> $CKPT"
                 fi
             else
-                say "[sweep] no BEST line found; keeping $CKPT"
+                say "[sweep] no BEST line found, keeping $CKPT"
             fi
         fi
     fi
@@ -169,7 +161,7 @@ for VARIANT in ${VARIANTS//,/ }; do
             1) STATUS="FAIL"; OVERALL=1 ;;
             *) STATUS="ERROR"; OVERALL=1 ;;
         esac
-        say "[check] $VARIANT: $STATUS"
+        say "[check] $VARIANT $STATUS"
     fi
 
     # ── collect the final artifacts ─────────────────────────────────────────────────────
@@ -206,16 +198,16 @@ done
 rule
 {
     echo "HodgeMoE verification summary"
-    echo "  stages  : $STAGES"
-    echo "  finished: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+    echo "  stages    $STAGES"
+    echo "  finished  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
     echo ""
     printf '%-6s %-6s %s\n' "VARIANT" "CHECK" "ARTIFACTS"
     for l in ${RESULT_LINES[@]+"${RESULT_LINES[@]}"}; do echo "$l"; done
     echo ""
     if [ "$OVERALL" -eq 0 ]; then
-        echo "OVERALL: PASS"
+        echo "OVERALL PASS"
     else
-        echo "OVERALL: FAIL  (see $LOG and each variant's check.txt)"
+        echo "OVERALL FAIL  (see $LOG and each variant's check.txt)"
     fi
 } | tee -a "$LOG" | tee "$SUMMARY"
 
