@@ -1,5 +1,5 @@
 # ========================================================================================
-# Training utilities metrics and per-epoch persistence.
+# HELPERS for training/loop.py — metrics and per-epoch persistence.
 # ========================================================================================
 #!/usr/bin/env python
 """Metrics and per-epoch metric persistence.
@@ -42,7 +42,7 @@ def regression_metrics(pred: torch.Tensor, target: torch.Tensor) -> Dict[str, fl
         sr = torch.sum((p - t) ** 2).item()
         st = torch.sum((t - t.mean()) ** 2).item()
         out[f"r2_c{c}"] = 1.0 - sr / (st + 1e-12)
-        # L2 relative error ‖pred − target‖₂ / ‖target‖₂
+        # L2 relative error: ‖pred − target‖₂ / ‖target‖₂
         l2_rel = (torch.norm(p - t) / (torch.norm(t) + 1e-8)).item()
         out[f"l2rel_c{c}"] = l2_rel
 
@@ -52,11 +52,17 @@ def regression_metrics(pred: torch.Tensor, target: torch.Tensor) -> Dict[str, fl
 def _wall_col_index(feature_cols) -> int:
     """Index of the is_wall column in the normalised vertex feature tensor."""
     n_feat = len(feature_cols) if feature_cols is not None else 5
-    return 3 + n_feat   # positions(2) + dual area(1) + input features + wall indicator
+    return 3 + n_feat   # v57_gated_hodge_vef: pos(2) + area(1) + x_feat(n_feat) + is_wall  (fixed: pre-v57_gated_hodge_vef omitted the area col → wrong index)
 
 
 def append_metrics(out_dir, row):
-    """Append epoch metrics to the run directory."""
+    """Persist one epoch's metrics to the RUN FOLDER, not just W&B.
+
+    Writes `<out>/metrics.jsonl` (append-only, one JSON object per epoch — survives resumes and
+    tolerates keys appearing mid-run) and rewrites `<out>/metrics.csv` as the flat table, whose
+    columns are the union of every key seen so far. v57_gated_hodge_vef's `band` / `bal` terms land here, so the
+    expert-specialisation and gate-balance history is recoverable without W&B.
+    """
     os.makedirs(out_dir, exist_ok=True)
     jl = os.path.join(out_dir, "metrics.jsonl")
     with open(jl, "a") as f:
@@ -71,7 +77,7 @@ def append_metrics(out_dir, row):
         import csv as _csv
         with open(os.path.join(out_dir, "metrics.csv"), "w", newline="") as f:
             w = _csv.DictWriter(f, fieldnames=cols); w.writeheader(); w.writerows(rows)
-    except Exception as e:                              # retain training when CSV export fails
-        print(f"[metrics] csv rewrite skipped ({type(e).__name__} {e})", flush=True)
+    except Exception as e:                              # never let bookkeeping kill training
+        print(f"[metrics] csv rewrite skipped ({type(e).__name__}: {e})", flush=True)
 
 

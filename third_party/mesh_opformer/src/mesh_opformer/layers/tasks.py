@@ -75,14 +75,14 @@ class MeshClassifier(nn.Module):
 
         Parameters
         ----------
-        encoder  nn.Module
+        encoder : nn.Module
             An encoder model encoding vertices, edges and/or faces.
-        num_classes  int
+        num_classes : int
             Number of output classes.
-        d_emb  int
+        d_emb : int
             The embedding dimension. For now is considered the same
             for nodes, edges and faces.
-        modes  str
+        modes : str
             The mesh elements 'v', 'e' or 'f' on which output classes
             will be calculated.
         """
@@ -144,18 +144,18 @@ class MeshSegmenter(nn.Module):
 
         Parameters
         ----------
-        encoder  nn.Module
+        encoder : nn.Module
             An encoder model encoding vertices, edges and/or faces.
-        num_classes  int
+        num_classes : int
             Number of output classes per vertex.
-        d_emb  int
+        d_emb : int
             The embedding dimension. For now is considered the same
             for nodes, edges and faces.
-        dropout  float
+        dropout : float
             Dropout rate before linear map.
-        out  str
+        out : str
             Mesh element on which the segmentation label is applied.
-        modes  str
+        modes : str
             The mesh elements 'v', 'e' or 'f' on which output classes
             will be calculated.
         """
@@ -240,7 +240,7 @@ class MeshSegmenter(nn.Module):
 class MeshRegressor(nn.Module):
     """
     Vertex-level scalar regression head placed on top of a HodgeFormer encoder.
-    Predicts one scalar per output mesh element (default per vertex).
+    Predicts one scalar per output mesh element (default: per vertex).
     """
 
     def __init__(
@@ -250,19 +250,19 @@ class MeshRegressor(nn.Module):
         """
         Parameters
         ----------
-        out_channels  int
+        out_channels : int
             Number of scalar fields to regress per output element. Defaults to 1
             (single scalar, e.g. surface pressure). Use >1 for multi-field
-            regression (e.g. AirFRANS u_x, u_y, p, nu_t -> out_channels=4).
-        head_hidden  list[int] | None
+            regression (e.g. AirFRANS: u_x, u_y, p, nu_t -> out_channels=4).
+        head_hidden : list[int] | None
             Hidden layer widths for an MLP decode head. If None (default), the
             head is a single linear projection (legacy behaviour). If a list,
             e.g. [256, 256], the head becomes
             d_in -> 256 -> 256 -> out_channels with `head_activation` between
             layers (no activation on the final projection).
-        head_activation  {'relu', 'gelu', 'silu'}
+        head_activation : {'relu', 'gelu', 'silu'}
             Nonlinearity used between MLP head layers.
-        per_field  bool
+        per_field : bool
             If True (and head_hidden is set), build one independent MLP head per
             output channel instead of a single shared head. Lets each physical
             field (u_x, u_y, p, nu_t) learn its own nonlinear readout.
@@ -373,26 +373,26 @@ def compute_correspondence(
     The calculations and variable naming follows Section 4 from Donati et al. (2020)
     `Deep Geometric Functional Maps: Robust Feature Learning for Shape Correspondence`
 
-    We denote the following
-    - `b` batch size
-    - `n_M` no. of vertices for shape `M`
-    - `n_N` no. of vertices for shape `N`
-    - `d` feature dimensions
-    - `k` eigenfunction dimensions
+    We denote the following:
+    - `b`: batch size
+    - `n_M`: no. of vertices for shape `M`
+    - `n_N`: no. of vertices for shape `N`
+    - `d`: feature dimensions
+    - `k`: eigenfunction dimensions
 
     Parameters
     ----------
-    M_F  torch.Tensor
+    M_F : torch.Tensor
         A tensor of shape `(b, n_M, d)` representing raw-data features for shape `M`.
-    N_G  torch.Tensor
+    N_G : torch.Tensor
         A tensor of shape `(b, n_N, d)` representing raw-data features for shape `N`,
-    phi_M  torch.Tensor
+    phi_M : torch.Tensor
         A tensor of shape `(b, n_M, k)` representing eigenfunctions for shape `M`.
-    phi_N  torch.Tensor
+    phi_N : torch.Tensor
         A tensor of shape `(b, n_N, k)` representing eigenfunctions for shape `N`.
-    lambda_M  torch.Tensor
+    lambda_M : torch.Tensor
         A tensor of shape `(b, k)` representing eigenvalues for shape `M`.
-    lambda_N  torch.Tensor
+    lambda_N : torch.Tensor
         A tensor of shape `(b, k)` representing eigenvalues for shape `N`.
     """
     b, k = lambda_M.size()

@@ -59,13 +59,13 @@ class VanillaTransformerLayer(nn.Module):
         """
         Parameters
         ----------
-        d  int
+        d : int
             The vertices output size.
-        attn  nn.Module
+        attn : nn.Module
             A self-attention module.
-        feed_forward  nn.Module
+        feed_forward : nn.Module
             A feed forward module.
-        dropout  float
+        dropout : float
             Dropout probability during training.
         """
         super(VanillaTransformerLayer, self).__init__()
@@ -84,16 +84,16 @@ class VanillaTransformerLayer(nn.Module):
 
         Parameters
         ----------
-        x  torch.Tensor
+        x : torch.Tensor
             Input features as tensor of shape (n, d).
-        idx  torch.Tensor | None
+        idx : torch.Tensor | None
             Indices indicating a local neighborhood as tensor of shape (n, k).
-        mask  torch.Tensor
+        mask : torch.Tensor
             A mask to be applied on the attention matrix.
 
         Returns
         -------
-        x  torch.Tensor
+        x : torch.Tensor
             Output tensor of shape (n, d)
         """
         x = self.norm_attn(x, lambda x, idx: self.attn(x, idx, mask), idx)
@@ -123,17 +123,17 @@ class MultiHeadAttention(nn.Module):
 
         Parameters
         ----------
-        h  int
+        h : int
             Number of heads
-        d  int
+        d : int
             The vertex embeddings dimension.
-        dropout  float
+        dropout : float
             Dropout probability.
-        attn_sym  bool
+        attn_sym : bool
             Whether the calculated hodge operators will be symmetric or not.
-        norm_type  {'layer_norm', 'rms_norm'} or False
+        norm_type : {'layer_norm', 'rms_norm'} or False
             Type of normalization to apply to Q, K matrices.
-        attn_type  {'full-linear', 'grouped'}
+        attn_type : {'full-linear', 'grouped'}
             Whether to apply full or sparse attention.
         """
         super(MultiHeadAttention, self).__init__()
@@ -214,16 +214,16 @@ class MultiHeadAttention(nn.Module):
 
         Parameters
         ----------
-        x_v  torch.Tensor
+        x_v : torch.Tensor
             Features as tensor of shape (n, d).
-        idx  torch.Tensor | None
+        idx : torch.Tensor | None
             Indices indicating a local neighborhood as tensor of shape (n, k).
-        mask  torch.Tensor | None
+        mask : torch.Tensor | None
             A mask tensor. Not supported for now.
 
         Returns
         -------
-        x  torch.Tensor
+        x : torch.Tensor
             Output tensor of shape (n, d).
         """
         if mask is not None:

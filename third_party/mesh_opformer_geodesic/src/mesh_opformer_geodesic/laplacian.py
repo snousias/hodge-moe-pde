@@ -1,6 +1,21 @@
-"""Length-weighted incidence matrices.
+"""
+laplacian.py
+------------
+Metric-weighted discrete boundary operators for HodgeFormer.
 
-The selected weighting mode rescales signed incidence entries using mesh edge lengths."""
+The stock HodgeFormer boundary operators are COMBINATORIAL: d_0 (v2e) and d_1 (e2f) hold ±1
+(oriented incidence) and 0 elsewhere, so the discrete Hodge-Laplacian L₀ = d₀ᵀ ⋆₁ d₀ knows only
+graph connectivity, not geometry. This module rescales the nonzero incidence entries by the
+**length of the connected edge** (or a function of it), so the operator becomes metric-aware:
+each edge's contribution to the boundary is weighted by |e|.
+
+    d_0[e, v]  :  ±1                    ->   ±|e|            (edge e = (v_a, v_b), |e| = ‖x_a − x_b‖)
+    d_1[f, e]  :  ±1                    ->   ±|e|
+
+Selectable via a config flag (`laplacian_weight`): "unit" (default, ±1 = stock), "length" (±|e|),
+"inv_length" (±1/|e|), "sqrt_length" (±√|e|). Sign/orientation is always preserved, so d∘d = 0
+still holds and dᵀ(·)d stays a valid Laplacian.
+"""
 import numpy as np
 from scipy.sparse import diags
 
@@ -10,9 +25,9 @@ def edge_lengths_from_incidence(v2e, pos):
 
     Parameters
     ----------
-    v2e  scipy.sparse (n_v, n_e)
+    v2e : scipy.sparse (n_v, n_e)
         Signed vertex→edge incidence (each edge column has exactly two ±1 entries).
-    pos  np.ndarray (n_v, 2 or 3)
+    pos : np.ndarray (n_v, 2 or 3)
         Vertex coordinates.
 
     Returns
@@ -22,12 +37,12 @@ def edge_lengths_from_incidence(v2e, pos):
     """
     coo = v2e.tocoo()
     n_e = v2e.shape[1]
-    # group the two endpoints of each edge sort by (col=edge, row=vertex) -> contiguous pairs
+    # group the two endpoints of each edge: sort by (col=edge, row=vertex) -> contiguous pairs
     order = np.lexsort((coo.row, coo.col))
     cols = coo.col[order]; rows = coo.row[order]
     counts = np.bincount(cols, minlength=n_e)
     if not np.all(counts == 2):
-        # non-manifold / dangling edge fall back to a robust per-edge distance (0-length -> eps)
+        # non-manifold / dangling edge: fall back to a robust per-edge distance (0-length -> eps)
         lengths = np.zeros(n_e, dtype="float64")
         start = 0
         for e in range(n_e):
@@ -49,7 +64,7 @@ def _weights(lengths, mode, eps=1e-8):
         return 1.0 / (lengths + eps)
     if mode == "sqrt_length":
         return np.sqrt(np.maximum(lengths, 0.0))
-    raise ValueError(f"unknown laplacian_weight mode {mode!r} "
+    raise ValueError(f"unknown laplacian_weight mode: {mode!r} "
                      "(use 'unit'|'length'|'inv_length'|'sqrt_length')")
 
 

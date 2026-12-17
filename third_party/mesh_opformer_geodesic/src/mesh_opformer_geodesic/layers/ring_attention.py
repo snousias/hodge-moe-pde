@@ -1,6 +1,21 @@
-"""Sparse attention with a learned additive bias indexed by head and graph-hop ring.
+"""
+ring_attention.py
+-----------------
+Sparse attention over geodesic-ring neighbourhoods, with an optional learned
+**relative-geodesic positional bias**.
 
-The bias parameters are initialized to zero."""
+This is a drop-in replacement for ``mesh_opformer.layers.attention.sparse_attention``
+(the kernel behind ``hodge_grouped``). The gather / mask / softmax path is
+byte-for-byte the same — it reuses ``mesh_opformer``'s own helpers — so with
+``ring_bias=None`` it is numerically identical to the stock kernel.
+
+The only addition: a per-(head, ring) scalar added to the attention logits
+before the softmax, indexed by the hop distance of each neighbour slot. That
+tells the softmax *how far along the surface* each neighbour is — information the
+stock sparse attention simply does not have. Think ALiBi / relative position,
+but the "distance" is BFS hops on the mesh graph. Zero-initialised, so training
+starts as an exact no-op and the bias is learned from there.
+"""
 
 import torch
 import torch.nn as nn
@@ -20,9 +35,9 @@ class RingBias(nn.Module):
 
     Parameters
     ----------
-    h  int
+    h : int
         Number of attention heads.
-    max_ring  int
+    max_ring : int
         Largest hop distance expected (rings ``0..max_ring``). Slots beyond it
         are clamped to ``max_ring``.
     """
@@ -31,7 +46,7 @@ class RingBias(nn.Module):
         super().__init__()
         self.h = h
         self.max_ring = max_ring
-        # +1 includes max_ring after clamping, bias initialized to zero
+        # +1 so ring==max_ring is a valid index after clamping; zero-init -> no-op
         self.table = nn.Embedding(max_ring + 1, h)
         nn.init.zeros_(self.table.weight)
 
@@ -39,7 +54,7 @@ class RingBias(nn.Module):
         """
         Parameters
         ----------
-        ring  torch.Tensor
+        ring : torch.Tensor
             Hop distance per slot, shape ``(b, n, j)`` (``-1`` on pad slots).
 
         Returns
@@ -59,15 +74,15 @@ def ring_sparse_attention(x, q, k, idx, ring_bias=None, dropout=None):
 
     Parameters
     ----------
-    x, q, k  torch.Tensor
+    x, q, k : torch.Tensor
         Value / query / key tensors, shape ``(b, h, n, d)`` — as passed by
         ``hodge_grouped``.
-    idx  torch.Tensor
+    idx : torch.Tensor
         Neighbour indices ``(b, n, j)``, ``-1`` padded.
-    ring_bias  torch.Tensor | None
+    ring_bias : torch.Tensor | None
         Precomputed bias ``(b, h, n, j)`` from :class:`RingBias`, or ``None`` for
         the stock (unbiased) behaviour.
-    dropout  float | None
+    dropout : float | None
         Attention dropout probability.
 
     Returns

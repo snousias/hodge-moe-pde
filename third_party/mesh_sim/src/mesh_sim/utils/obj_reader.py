@@ -70,7 +70,7 @@ def write_obj(vertices, faces, savepath):
                 line = "v " + " ".join([str(v_i) for v_i in vtx])
                 f.write(line + "\n")
         except Exception as e:
-            print("Writing `.obj` file failed {}".format(e))
+            print("Writing `.obj` file failed: {}".format(e))
 
         f.write("\n")
         try:
@@ -78,7 +78,7 @@ def write_obj(vertices, faces, savepath):
                 line = "f " + " ".join((str(face + 1) for face in faces))
                 f.write(line + "\n")
         except Exception as e:
-            print("Writing `.obj` file failed {}".format(e))
+            print("Writing `.obj` file failed: {}".format(e))
 
     return True
 

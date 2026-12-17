@@ -17,11 +17,11 @@ import torch
 def make_warmup_flat_cosine(optimizer, warmup_epochs, flat_epochs, total_epochs,
                             eta_min_ratio: float = 2e-3):
     """
-    Three-phase LR schedule
-      1. Linear warmup   epochs [0, warmup_epochs)
-      2. Flat             epochs [warmup_epochs, warmup_epochs+flat_epochs)
-      3. Cosine decay     epochs [warmup_epochs+flat_epochs, total_epochs)
-    eta_min_ratio floor as a fraction of the base LR.
+    Three-phase LR schedule:
+      1. Linear warmup  : epochs [0, warmup_epochs)
+      2. Flat            : epochs [warmup_epochs, warmup_epochs+flat_epochs)
+      3. Cosine decay    : epochs [warmup_epochs+flat_epochs, total_epochs)
+    eta_min_ratio: floor as a fraction of the base LR.
     """
     cosine_start = warmup_epochs + flat_epochs
 
@@ -40,5 +40,5 @@ def make_warmup_flat_cosine(optimizer, warmup_epochs, flat_epochs, total_epochs,
     return optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
 
 
-# ── loss (v11 robust + per-case normalised) ──────────────────────────────────
+# ── loss (v11: robust + per-case normalised) ──────────────────────────────────
 

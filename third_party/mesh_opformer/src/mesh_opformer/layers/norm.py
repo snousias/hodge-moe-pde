@@ -46,13 +46,13 @@ class GraphNorm(nn.Module):
 
         Parameters
         ----------
-        d_k  int
+        d_k : int
             Number of features.
-        affine  bool
+        affine : bool
             Apply affine transformation.
-        is_node  bool
+        is_node : bool
             Whether to
-        eps  float
+        eps : float
             Epsilon value.
         """
         super(GraphNorm, self).__init__()

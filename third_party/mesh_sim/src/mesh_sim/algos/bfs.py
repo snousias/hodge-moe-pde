@@ -1,12 +1,12 @@
 """
-Documentation for non-documented online `graphblas` functionality (taken from github)
+Documentation for non-documented online `graphblas` functionality (taken from github):
 
 * `ss.selectk`
 
-how  {'first', 'last', 'random'}
+how : {'first', 'last', 'random'}
     Where 'random' means to choose k elements with equal probability, 'first'
     to choose the first k elements and 'last' to choose the last k elements.
-k  int
+k : int
     The number of elements to choose from each row
 
 
@@ -14,24 +14,24 @@ k  int
 
 Push all values to the left of a sparse matrix.
 
-how  {'first', 'last', 'random', 'smallest', 'largest'}
-    How to compress the values
-    - first  take the values furthest to the left (or top)
-    - last  take the values furthest to the right (or bottom)
-    - smallest  take the smallest values (if tied, may take any)
-    - largest  take the largest values (if tied, may take any)
-    - random  take values randomly with equal probability and without replacement
+how : {'first', 'last', 'random', 'smallest', 'largest'}
+    How to compress the values:
+    - first : take the values furthest to the left (or top)
+    - last : take the values furthest to the right (or bottom)
+    - smallest : take the smallest values (if tied, may take any)
+    - largest : take the largest values (if tied, may take any)
+    - random : take values randomly with equal probability and without replacement
         Chosen values may not be ordered randomly
-k  int
+k : int
     The number of columns (or rows) of the returned Matrix.  If not specified,
     then the Matrix will be "compacted" to the smallest ncols (or nrows) that
     doesn't lose values.
-order  {'rowwise', 'columnwise'}
+order : {'rowwise', 'columnwise'}
     Whether to compactify rowwise or columnwise. Rowwise shifts all values
     to the left, and columnwise shifts all values to the top.
-reverse  bool
+reverse : bool
     Reverse the values in each row (or column) when True
-as_index  bool
+as_index : bool
     Return the column (or row) index of the value when True. If there are ties
     for "smallest" and "largest", then any valid index may be returned.
 """
@@ -70,27 +70,27 @@ def bigbird_neighbors(
     """
     Collect connections following the strategy proposed by the BigBird transformer.
 
-    The BigBird transformer defines the following types of attention connections
+    The BigBird transformer defines the following types of attention connections:
     - local connections
     - random connections
     - global connections
 
     Parameters
     ----------
-    inc_matrix  csr_matrix | csc_matrix
+    inc_matrix : csr_matrix | csc_matrix
         An incidence matrix representing a graph.
-    inc_type  {'v2e', 'e2v', 'e2f'}
+    inc_type : {'v2e', 'e2v', 'e2f'}
         The type of input incidence matrix.
-    n  int
+    n : int
         Number of connections to collect.
-    k  int
+    k : int
         Number of hops / bfs levels to reach.
-    dilations  int
+    dilations : int
         Dilations of bfs hops.
-    modes  List[str]
-        The type of connections 'g' global, 'r' random and 'l' local
+    modes : List[str]
+        The type of connections 'g': global, 'r': random and 'l': local
         to use when extracting a big-bird neighborhood.
-    percs  List[float | int]
+    percs : List[float | int]
         Percentage or absolute number of items to correspond to selected modes when
         extracting a big-bird neighborhood.
 
@@ -147,14 +147,14 @@ def build_adj_array(mtrx: Matrix, k: int, enforce_symmetry: bool = True) -> np.n
     """
     Build adjacency array from bfs matrix.
     """
-    # enforce symmetry in final index array
+    # enforce symmetry in final index array:
     # - build first compact k-neighbor array of indices
     # - convert back array to sparse matrix
     # - remove non-symmetric edges
     # - convert back to compact array
     # - fill empty values
     #
-    # NOTE this could be simpler. If `ss.kselect` had support for "smallest"
+    # NOTE: this could be simpler. If `ss.kselect` had support for "smallest"
     # we would skip the first two steps altogether. Another strategy would be
     # to build the array incrementally but with something like numba / cython
     khop_arr = mtrx.ss.compactify(how="smallest", k=k, asindex=True)
@@ -185,15 +185,15 @@ def khop_nneighbors(
 
     Parameters
     ----------
-    inc_matrix  csr_matrix | csc_matrix
+    inc_matrix : csr_matrix | csc_matrix
         An incidence matrix representing a graph.
-    inc_type  {'v2e', 'e2v', 'e2f'}
+    inc_type : {'v2e', 'e2v', 'e2f'}
         The type of input incidence matrix.
-    k  int
+    k : int
         Number of hops / bfs levels to reach.
-    n  int
+    n : int
         Number of neighbors to keep
-    dilations  int
+    dilations : int
         Dilations of bfs hops.
 
     Returns
@@ -246,7 +246,7 @@ def get_random_matrix(
     if sym is True:
         n_random = n_random // 2
 
-    # Per-row random column sampling with O(N) memory.
+    # Per-row random column sampling — O(N) memory instead of O(N²).
     # rng.choice(N², k, replace=False) requires a Fisher-Yates shuffle over N²
     # entries, which is 257 GiB at N=180k. Sampling column indices per row is
     # equivalent (same marginal distribution) and uses O(N * n_random) memory.
@@ -275,15 +275,15 @@ def get_bfs_matrix(
 
     Parameters
     ----------
-    inc_matrix  csr_matrix | csc_matrix
+    inc_matrix : csr_matrix | csc_matrix
         An incidence matrix representing a graph.
-    inc_type  {'v2e', 'e2v', 'e2f'}
+    inc_type : {'v2e', 'e2v', 'e2f'}
         The type of input incidence matrix.
-    k  int
+    k : int
         Number of hops / bfs levels to reach.
-    dilations  int
+    dilations : int
         Dilations of bfs hops.
-    _max  int | None
+    _max : int | None
         Number of maximum average neighbors. If provided, it acts as an early stop
         where the bfs op stops when the average collected neighbors reach this number.
     """
@@ -315,19 +315,19 @@ def init_bfs(source: int | ArrayLike | None, n: int) -> Tuple[Matrix, Matrix]:
 
     Parameters
     ----------
-    source  int | ArrayLike | None
+    source : int | ArrayLike | None
         Vertices to start breadth first search operations from. Multiple vertices
         results in multiple simultaneous searches. If `None`, all vertices will
         be considered as source.
-    n  int
+    n : int
         The number of vertices in the graph.
 
     Returns
     -------
-    D  Matrix
+    D : Matrix
         A sparse matrix representing the distances from starting vertices.
         Also used to track visited vertices.
-    F  Matrix
+    F : Matrix
         A boolean sparse matrix representing the frontier.
     """
     if source is None:
@@ -361,31 +361,31 @@ def bfs_levels(
     """
     Perform bfs levels.
 
-    Adjusted from
+    Adjusted from:
         https://github.com/python-graphblas/graphblas-algorithms/blob/main/graphblas_algorithms/algorithms/_bfs.py
 
     Parameters
     ----------
-    adj_matrix  gb.Matrix
+    adj_matrix : gb.Matrix
         The input adjacency matrix.
-    source  int | ArrayLike | None
+    source : int | ArrayLike | None
         Vertices to start breadth first search operations from. Multiple vertices
         results in multiple simultaneous searches. If `None`, all vertices will
         be considered as source.
-    steps  int | None
+    steps : int | None
         Number of bfs steps to take. If `None`, run until exhaustion. In the case
         that no source is provided this may result to a full `(n, n)` matrix.
-    dilations  int
+    dilations : int
         Dilations of bfs hops.
-    _max  int | None
+    _max : int | None
         Number of maximum average neighbors. If provided, it acts as an early stop
         where the bfs op stops when the average collected neighbors reach this number.
 
     Returns
     -------
-    neighbors  np.ndarray
+    neighbors : np.ndarray
         The neighbors.
-    distances  np.ndarray
+    distances : np.ndarray
         The neighbor distances from starting nodes.
     """
     _max = float("inf") if _max is None else _max
@@ -415,18 +415,18 @@ def update_frontier(D: Matrix, F: Matrix, _max: int | float, dilations: int) -> 
     """
     Update bfs frontier represented as a sparse matrix.
 
-    D  Matrix
+    D : Matrix
         A sparse matrix used to track visited vertices.
-    F  Matrix
+    F : Matrix
         A boolean sparse matrix representing the frontier.
-    _max  int | None
+    _max : int | None
         Number of maximum neighbors per row.
-    dilations  int
+    dilations : int
         Dilations of bfs hops.
 
     Returns
     -------
-    F  Matrix
+    F : Matrix
         A boolean sparse matrix representing the frontier
     """
     # check bfs stop criterion per row and update frontier matrix `F`
@@ -463,7 +463,7 @@ def _gb_matrix_from_adj_arr(adj_arr: np.ndarray, fill_value: int = -1) -> Matrix
     return Matrix.from_coo(row_idx, col_idx, 1, gb.dtypes.INT64, nrows=n, ncols=n)
 
 
-# NOTE Testing functions
+# NOTE: Testing functions
 def gb_is_symmetric(mtrx):
     """
     Check if a graphblas matrix is symmetric.

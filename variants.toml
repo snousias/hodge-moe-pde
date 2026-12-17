@@ -1,57 +1,86 @@
-# Model configurations, checkpoints, entry points, and reference metrics.
-# Explicit CFG, CKPT, and STATS values override variant defaults.
-# tol applies to relative L2, Volume, Surface, and lift relative L2.
-# tol_deficit applies to 1-R2 and 1-rho_L. Tolerances allow for rounded references.
-# Checks report increases in error or decreases in R2 and rho_L beyond tolerance.
+# The four released models: configuration, checkpoint, normalisation statistics and the test-set
+# metrics of that checkpoint (200 official AirFRANS test meshes, __s0, fp32).
+# `python test.py --variant <name>` recomputes the metrics and compares them with [<name>.expect].
+# Reference values are rounded as in the results table; `tol` is the allowed relative deviation.
 
-default = "vef"
+default = "v_fixed"
 
-[v]
-config      = "config_v.toml"
-checkpoint  = "checkpoints/hodgemoe_v_best_ep380.pth"
-trainer     = "train_v.py"
+[v_fixed]
+config      = "configs/v_fixed.toml"
+checkpoint  = "checkpoints/hodgemoe_v_fixed_ep400.pth"
 stats       = "checkpoints/norm_stats.npz"
-eval_dir    = "results/eval_release_v"
 modes       = "v"
-params      = 3023962
-epoch       = 380
-rel_l2      = 0.0300
-precision   = "bf16 autocast"
-description = "Vertex-only controller updates, bf16 autocast training and evaluation."
+conductances = "fixed"
+params      = 3022745
+epoch       = 400
+description = "Vertex controller (L_0); fixed conductances w_e = 1."
 
-[v.expect]
-source           = "Vertex-only model in the paper, reference arrays in results/eval_release_v/."
-tol              = 0.05
-tol_deficit      = 0.25
+[v_fixed.expect]
+tol              = 0.02
+rel_l2           = 0.0273
+r2               = 0.9986
+volume           = 0.00140
+surf             = 0.00163
+cl_rel_l2        = 0.0237
+rho_l            = 0.99990
+rel_l2_per_field = [0.0055, 0.0268, 0.0275, 0.0494]
+
+[v_learnable]
+config      = "configs/v_learnable.toml"
+checkpoint  = "checkpoints/hodgemoe_v_learnable_ep380.pth"
+stats       = "checkpoints/norm_stats.npz"
+modes       = "v"
+conductances = "learnable"
+params      = 3024218
+epoch       = 380
+description = "Vertex controller (L_0); learnable conductances (edge MLP trained through the band loss)."
+
+[v_learnable.expect]
+tol              = 0.02
 rel_l2           = 0.0300
 r2               = 0.9983
-volume           = 0.00140
-surf             = 0.00164
-cl_rel_l2        = 0.0225
-rho_l            = 0.99988
-rel_l2_per_field = [0.0056, 0.0259, 0.0255, 0.0629]
+volume           = 0.00147
+surf             = 0.00168
+cl_rel_l2        = 0.0226
+rho_l            = 0.99989
+rel_l2_per_field = [0.0057, 0.0251, 0.0287, 0.0606]
 
-[vef]
-config      = "config.toml"
-checkpoint  = "checkpoints/hodgemoe_vef_best_ep400.pth"
-trainer     = "train.py"
+[vef_fixed]
+config      = "configs/vef_fixed.toml"
+checkpoint  = "checkpoints/hodgemoe_vef_fixed_ep400.pth"
 stats       = "checkpoints/norm_stats.npz"
-eval_dir    = "results/eval_release"
 modes       = "vef"
-params      = 3106490
+conductances = "fixed"
+params      = 3105017
 epoch       = 400
-rel_l2      = 0.0329
-precision   = "fp32"
-description = "Vertex, edge and face controller updates, fp32 training and evaluation."
+description = "Vertex, edge and face controller (L_0, L_1, L_2); fixed conductances w_e = 1."
 
-[vef.expect]
-source           = "Repository VEF evaluation at epoch 400, results/eval_release/. The paper reports a separate VEF run at epoch 560."
+[vef_fixed.expect]
 tol              = 0.02
-tol_deficit      = 0.15
-rel_l2           = 0.0329
-r2               = 0.9981
-volume           = 0.00170
-surf             = 0.00202
-cl_rel_l2        = 0.0313
-rho_l            = 0.99991
-rel_l2_per_field = [0.0068, 0.0314, 0.0364, 0.0571]
+rel_l2           = 0.0317
+r2               = 0.9982
+volume           = 0.00163
+surf             = 0.00175
+cl_rel_l2        = 0.0263
+rho_l            = 0.99988
+rel_l2_per_field = [0.0061, 0.0284, 0.0338, 0.0587]
+
+[vef_learnable]
+config      = "configs/vef_learnable.toml"
+checkpoint  = "checkpoints/hodgemoe_vef_learnable_ep380.pth"
+stats       = "checkpoints/norm_stats.npz"
+modes       = "vef"
+conductances = "learnable"
+params      = 3106490
+epoch       = 380
+description = "Vertex, edge and face controller (L_0, L_1, L_2); learnable conductances."
+
+[vef_learnable.expect]
+tol              = 0.02
+rel_l2           = 0.0305
+r2               = 0.9983
+volume           = 0.00158
+surf             = 0.00171
+cl_rel_l2        = 0.0268
+rho_l            = 0.99989
+rel_l2_per_field = [0.0059, 0.0254, 0.0305, 0.0602]

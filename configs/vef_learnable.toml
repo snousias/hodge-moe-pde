@@ -1,0 +1,201 @@
+# HodgeMoE — vertex, edge and face controller (VEF), learnable conductances
+#
+# Variant switches (the only lines that differ between the four configs in configs/):
+#   [train.model]               modes        = "vef"
+#   [train.model.hodge_gate_kw] modes        = "vef"
+#   [train.model.analyzer_kw]   conductances = "learnable"
+# modes:        "v"   the Hodge controller updates the vertex stream only (L_0);
+#               "vef" it updates vertex, edge and face streams (L_0, L_1, L_2).
+# conductances: "fixed"     w_e = fixed_value (1.0) on every edge, no edge MLP, the analyzer has no parameters;
+#               "learnable" w_e = softplus(MLP(x_e)) + w_floor, trained through the band loss.
+# All paths are relative to the repository root (the entry points run from there).
+
+device    = "cuda"
+use_wandb = false          # set true and fill [wandb] / [wandb.init] to log to Weights & Biases
+
+[dataset]
+data_root           = "data/processed_augmented"          # mesh pool: <case>__s<k>.npz
+official_split_json = "data/airfrans_official_split.json" # official AirFRANS "full" split, 800 train / 200 test
+pool_K              = 8      # remeshed copies per training case (one drawn at random per step); test uses __s0
+feature_cols        = [0, 1, 2, 3, 4]
+target_cols         = [0, 1, 2, 3]   # u_x, u_y, p, nu_t
+stats_max_samples   = 100    # normalisation statistics from the first 100 training cases
+use_bc_injection    = true
+
+[dataset.train.kw]
+cache_dir        = "data/cache/train_geo"   # geometry cache, built on first use
+use_bc_injection = true
+
+[dataset.train.kw.band_kw]
+ladder = [2, 8, 32]
+
+[dataset.train.kw.extract_kw]
+mode              = "bigbird"
+symmetric_support = true
+
+[dataset.train.kw.extract_kw.nbor_kw]
+v_max      = 256
+e_max      = 256
+f_max      = 1
+dilations  = 1
+v_k        = 8
+e_k        = 8
+f_k        = 8
+clip_nbors = false
+modes      = ["l"]
+percs      = [1.0]
+
+[dataset.train.kw.extract_kw.geodesic]
+fast_c   = false   # optional compiled BFS (mesh_bfs_c, not bundled); false = pure Python path
+mode     = "hop"
+v_max    = 256
+e_max    = 256
+f_max    = 1
+max_hops = 8
+decay    = 0.55
+
+[dataset.test.kw]
+cache_dir        = "data/cache/test_geo"    # bundled for the 200 test meshes
+use_bc_injection = true
+
+[dataset.test.kw.band_kw]
+ladder = [2, 8, 32]
+
+[dataset.test.kw.extract_kw]
+mode              = "bigbird"
+symmetric_support = true
+
+[dataset.test.kw.extract_kw.nbor_kw]
+v_max      = 256
+e_max      = 256
+f_max      = 1
+dilations  = 1
+v_k        = 8
+e_k        = 8
+f_k        = 8
+clip_nbors = false
+modes      = ["l"]
+percs      = [1.0]
+
+[dataset.test.kw.extract_kw.geodesic]
+fast_c   = false
+mode     = "hop"
+v_max    = 256
+e_max    = 256
+f_max    = 1
+max_hops = 8
+decay    = 0.55
+
+[dataset.dataloader.train]
+batch_size         = 1       # one complete mesh per step
+shuffle            = true
+num_workers        = 0
+persistent_workers = false
+drop_last          = false
+
+[dataset.dataloader.test]
+batch_size         = 1
+shuffle            = false
+num_workers        = 0
+persistent_workers = false
+drop_last          = false
+
+[train]
+epochs       = 400
+lr           = 1e-3          # OneCycle maximum learning rate
+ckpt_every   = 5             # checkpoint every 5 epochs (and at the last epoch)
+optimizer    = "adamw"
+weight_decay = 1e-4
+seed          = 0        # seeds Python, NumPy, PyTorch and the pool sampler: same initialisation, Fourier
+                         #   matrices, dropout masks, case order and mesh draws on every run. Remove the key
+                         #   for an unseeded run (the released checkpoints were trained without a seed).
+deterministic = false    # true: also deterministic GPU kernels, so reruns are bit-identical; several times slower
+
+# Field loss: interior (non-wall) MSE and wall MSE as two separate terms.
+distinct_vol_surf   = true
+volume_loss_lambda  = 1.0
+surface_loss_lambda = 1.0
+loss_type           = "mse"
+cl_loss_lambda      = 0.0    # lift-coefficient loss term, off
+cl_loss_scale       = 1.87
+# Auxiliary per-expert targets from the analyzer (training only).
+band_loss_lambda    = 0.5    # weight of the auxiliary per-expert loss
+floor_lambda        = 1.0    # penalty on per-expert target energy below band_min_share
+band_min_share      = 0.02
+balance_lambda      = 0.01   # gate load-balancing term
+huber_delta         = 1.0
+per_case_norm       = true   # per-sample, per-field relative loss
+per_case_norm_floor = 0.1
+# The stop-gradient on the auxiliary targets follows `conductances` (see source/training/loop.py).
+
+[train.schedule]
+type             = "onecycle"
+pct_start        = 0.3
+div_factor       = 25.0
+final_div_factor = 1e4
+
+[train.model]
+v_in = 9          # pos(2) + dual area(1) + x_feat(5) + is_wall(1)
+e_in = 21
+f_in = 13
+d_v      = 192
+d_e      = 192
+d_f      = 192
+d_hidden = 768
+n_layers = 2
+n_transformer = 4
+dropout  = 0.1
+modes    = "vef"
+out_channels    = 4
+head_hidden     = [128, 128, 64]
+head_activation = "gelu"
+
+[train.model.hodge_gate_kw]    # Hodge controller that produces the per-vertex expert weights
+d              = 64
+d_hidden       = 256
+heads          = 4
+n_layers       = 2
+readout_hidden = 64
+window         = 64
+window_e       = 32
+modes          = "vef"
+
+[train.model.analyzer_kw]      # training-only analyzer that builds the auxiliary targets
+conductances = "learnable"
+hidden       = 64
+ladder       = [2, 4, 6, 8, 12, 16, 24, 32]   # smoothing step counts; 9 atoms
+learn_mass   = false
+
+[train.model.moe_kw]           # the transformer experts
+n_experts         = 8
+d_expert          = 88
+blocks_per_expert = 2
+heads             = 8
+d_hidden_expert   = 352
+n_freq            = 8
+gate_hidden       = 64
+sigmas            = [1.0, 1.7, 2.8, 4.8, 8.0, 13.5, 22.6, 38.0]
+
+[train.model.embed_kw]
+n = 2
+
+[train.model.attn_kw]
+h = 12
+
+[train.model.attn_basic_kw]
+h            = 4
+dropout_attn = 0.0
+norm_type    = false
+attn_type    = "full-linear-fast-transformers"
+
+[train.model.decoder_kw]
+n_dec_layers   = 2
+dec_heads      = 4
+readout_hidden = 64
+
+[wandb]
+WANDB_MODE = "offline"
+name       = "hodgemoe-vef_learnable"   # also the prefix of the checkpoint file names
+
+[wandb.init]
+project = "hodgemoe-airfrans"

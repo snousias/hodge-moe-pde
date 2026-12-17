@@ -100,7 +100,7 @@ def load_model(model_path: str, cfg_model: Dict, device: torch.device) -> nn.Mod
 
         print(missing_keys, unexpected_fields)
     except Exception as e:
-        print("An error has occured when loading the model {}".format(e))
+        print("An error has occured when loading the model: {}".format(e))
 
     return model
 

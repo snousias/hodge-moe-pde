@@ -101,9 +101,9 @@ def get_edge_indices_ordered(v2e: csc_matrix, e_idx: ArrayLike | slice | None = 
 
     Parameters
     ----------
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e_idx  int, slice, np.ndarray
+    e_idx : int, slice, np.ndarray
         Edge index or indices.
 
     Returns
@@ -127,11 +127,11 @@ def get_face_indices_ordered(
 
     Parameters
     ----------
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csr_matrix
+    e2f : scipy.sparse.csr_matrix
         An edge-to-face incidence matrix in `csr` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices.
 
     Returns
@@ -213,7 +213,7 @@ def get_vertex_indices_from_dual_edges(
     # Given e_idx & (v_idxs__e1, opp_idx__e1), (v_idxs__e2, opp_idx__e2), (v_idxs__e3, opp_idx__e3)
     # For each edge gather ordered indices & dual indices (cant avoid for loops -> cython?)
     #
-    # To avoid for loops
+    # To avoid for loops:
     # (1) build coo matrix
     # (2) transform to csr
     # (3) slice data entries with indptr
@@ -285,7 +285,7 @@ def get_edge_dual_lengths(
 
     if `v_s` and `v_t` the source, target edge vertices and `v_opp1`
     and `v_opp2` the opposite edge vertices, the resulting lengths
-    are returned in the following order based on `how`
+    are returned in the following order based on `how`:
 
     ```
     if how == "opposite":
@@ -307,20 +307,20 @@ def get_edge_dual_lengths(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csr_matrix
+    e2f : scipy.sparse.csr_matrix
         An edge-to-face incidence matrix in `csr` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices.
-    how  {'combination', 'opposite'}
+    how : {'combination', 'opposite'}
         How the edge lengths will be calculated.
 
     Returns
     -------
-    e_dual_lens  np.ndarray
+    e_dual_lens : np.ndarray
         An array of shape `(n_e, 2)` or `(n_e, 6)` based on the `how` argument
         with the edge lengths ordered based on edge orientation.
     """
@@ -365,11 +365,11 @@ def calculate_edge_lengths(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e_idx  int, slice, np.ndarray
+    e_idx : int, slice, np.ndarray
         Edge index or indices.
 
     Returns
@@ -426,13 +426,13 @@ def calculate_face_normals(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csc_matrix
+    e2f : scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices to calculate their normals.
 
     Returns
@@ -472,11 +472,11 @@ def calculate_face_centroids(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2f  scipy.sparse.csc_matrix
+    v2f : scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices to calculate face centroids for.
 
     Returns
@@ -503,13 +503,13 @@ def calculate_face_area(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csc_matrix
+    e2f : scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices to calculate face area.
 
     Returns
@@ -543,21 +543,21 @@ def calculate_vertex_cell_area(
     Calculate vertex cell area.
 
     This calculation is performed by summing for each vertex its adjacent faces
-    and dividing by 3
+    and dividing by 3:
 
                     A_i = 1/3 * sum(i -> N(i)) area(T_i)
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csc_matrix
+    e2f : scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    v2f  scipy.sparse.csc_matrix
+    v2f : scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
-    v_idx  int, slice, np.ndarray
+    v_idx : int, slice, np.ndarray
         Vertex index or indices to get their associating faces.
 
     Returns
@@ -596,32 +596,32 @@ def calculate_vertex_normals(
     """
     Calculate vertex normal vectors.
 
-    There are several different definitions for calcualting vertex normals
+    There are several different definitions for calcualting vertex normals:
 
-    - `uniform_weighting`
+    - `uniform_weighting`:
         Average of neighboring face normals. Easy to calculate but sensitive
         to noise.
 
-    - `volume_gradient`
+    - `volume_gradient`:
         Gradient Direction of the enclosed volume.
 
-    - `area_weighted`
+    - `area_weighted`:
         Weighted vector sum of the normals of incident faces, with the
         weight for each normal the area of the associated face.
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csc_matrix
+    e2f : scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    v2f  scipy.sparse.csc_matrix
+    v2f : scipy.sparse.csc_matrix
         A vertex-to-face incidence matrix in `csc` format.
-    v_idx  int, slice, np.ndarray
+    v_idx : int, slice, np.ndarray
         Vertex index or indices to get their associating faces.
-    how  str
+    how : str
         Choose method for calculating vertex normals.
 
     Returns
@@ -723,13 +723,13 @@ def calculate_face_edges_lengths(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csc_matrix
+    e2f : scipy.sparse.csc_matrix
         An edge-to-face incidence matrix in `csc` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices.
 
     Returns
@@ -762,13 +762,13 @@ def calculate_edges_opposite_angles(
 
     Parameters
     ----------
-    v_s  np.ndarray
+    v_s : np.ndarray
         The mesh vertices coordinates.
-    v2e  scipy.sparse.csc_matrix
+    v2e : scipy.sparse.csc_matrix
         A vertex-to-edge incidence matrix in `csc` format.
-    e2f  scipy.sparse.csr_matrix
+    e2f : scipy.sparse.csr_matrix
         An edge-to-face incidence matrix in `csr` format.
-    f_idx  int, slice, np.ndarray
+    f_idx : int, slice, np.ndarray
         Face index or indices.
 
     Returns

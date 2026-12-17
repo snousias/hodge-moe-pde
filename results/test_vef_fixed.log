@@ -1,0 +1,89 @@
+[bootstrap] all 8 code packages resolve inside .
+[test] variant vef_fixed
+[test] config ./configs/vef_fixed.toml
+[test] checkpoint ./checkpoints/hodgemoe_vef_fixed_ep400.pth
+[test] output ./results/test_vef_fixed
+v18_5 test samples: 200 (eval on fixed s0 meshes)
+  global target std (AirFRANS norm): [2.4739020e+01 1.0089690e+01 1.0266355e+03 1.8300000e-03]
+Model params: 3,105,017 | ckpt ./checkpoints/hodgemoe_vef_fixed_ep400.pth
+./third_party/mesh_opformer/src/mesh_opformer/dataset/utils.py:61: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:848.)
+  return torch.sparse_coo_tensor(
+./third_party/mesh_opformer/src/mesh_opformer/dataset/utils.py:61: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:848.)
+  return torch.sparse_coo_tensor(
+./third_party/mesh_opformer/src/mesh_opformer/dataset/utils.py:61: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:848.)
+  return torch.sparse_coo_tensor(
+./third_party/mesh_opformer/src/mesh_opformer/dataset/utils.py:61: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:848.)
+  return torch.sparse_coo_tensor(
+<site-packages>/torch/multiprocessing/reductions.py:452: UserWarning: Sparse invariant checks are implicitly disabled. Memory errors (e.g. SEGFAULT) will occur when operating on a sparse tensor which violates the invariants, but checks incur performance overhead. To silence this warning, explicitly opt in or out. See `torch.sparse.check_sparse_tensor_invariants.__doc__` for guidance.  (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/Context.cpp:848.)
+  return torch.sparse_coo_tensor(indices, values, shape, is_coalesced=is_coalesced)
+  [40/200] R2mean=0.999
+  [80/200] R2mean=0.999
+  [120/200] R2mean=0.999
+  [160/200] R2mean=0.999
+  [200/200] R2mean=0.998
+
+── v18_5 aggregate test metrics (mean over 200 samples, physical) ──
+Field       L2rel    L2rel_c         R²        MSE        MAE       RMSE
+ux         0.0061     0.0215     0.9995     0.1746     0.2360     0.3758
+uy         0.0284     0.0318     0.9989     0.0908     0.1587     0.2692
+p          0.0338     0.0356     0.9986  1099.2868    17.4111    27.0037
+nut        0.0587     0.0609     0.9957     0.0000     0.0000     0.0001
+MEAN       0.0317   (mean per-field relative L2 — headline)
+
+── AirFRANS-native normalised-MSE (Transolver table columns) ──
+Field       VolMSE     SurfMSE
+ux         0.00015     0.00075
+uy         0.00064     0.00176
+p          0.00058     0.00267
+nut        0.00514     0.00182
+VOLUME     0.00163   (mean over fields — benchmark 'Volume' column)
+SURF       0.00175   (mean over fields — benchmark 'Surf' column)
+Saved metrics -> ./results/test_vef_fixed/fields/test_metrics.npz
+mesh-native C_L: 200 test samples (own-grid, no 177k interp)
+ckpt ./checkpoints/hodgemoe_vef_fixed_ep400.pth
+  [40/200]
+  [80/200]
+  [120/200]
+  [160/200]
+  [200/200]
+
+── MESH-NATIVE force metrics (own grid, no 177k interpolation) ──
+  C_L relative L2 : 0.0263   [lower=better]
+  rho_L (Spearman): 0.9999   [higher=better]
+Saved -> ./results/test_vef_fixed/lift/cl_native.npz
+
+[test] metrics: {
+  "variant": "vef_fixed",
+  "config": "configs/vef_fixed.toml",
+  "checkpoint": "checkpoints/hodgemoe_vef_fixed_ep400.pth",
+  "n_cases": 200,
+  "rel_l2": 0.03173649706412107,
+  "rel_l2_per_field": {
+    "u_x": 0.006141966991126537,
+    "u_y": 0.02835566216148436,
+    "p": 0.033785463133826854,
+    "nu_t": 0.05866289597004652
+  },
+  "r2": 0.9981916124594516,
+  "volume": 0.001627366289314682,
+  "surf": 0.0017518475959482668,
+  "cl_rel_l2": 0.026347588321504665,
+  "rho_l": 0.999884497112428
+}
+
+Reference check, variant vef_fixed (checkpoints/hodgemoe_vef_fixed_ep400.pth)
+
+| metric | reference | measured | within tolerance |
+|---|---:|---:|---|
+| rel_l2 | 0.0317 | 0.031736 | yes |
+| volume | 0.00163 | 0.0016274 | yes |
+| surf | 0.00175 | 0.0017518 | yes |
+| cl_rel_l2 | 0.0263 | 0.026348 | yes |
+| r2 | 0.9982 | 0.99819 | yes |
+| rho_l | 0.99988 | 0.99988 | yes |
+| rel_l2[u_x] | 0.0061 | 0.006142 | yes |
+| rel_l2[u_y] | 0.0284 | 0.028356 | yes |
+| rel_l2[p] | 0.0338 | 0.033785 | yes |
+| rel_l2[nu_t] | 0.0587 | 0.058663 | yes |
+
+RESULT: PASS

@@ -1,12 +1,39 @@
-"""Vertex and edge neighbor lists are initially generated from graph-hop rings.
+"""
+neighborhoods.py
+----------------
+Geodesic-ring sparse-attention neighbourhoods for HodgeFormer.
 
-Sampling quotas select entries from each ring. The extractor returns padded indices and ring IDs."""
+Motivation
+==========
+The stock ``bigbird`` ``modes=["l"]`` neighbourhood does BFS out to ``k`` hops and
+then keeps the ``n`` **smallest-node-index** members of that ball
+(``build_adj_array`` -> ``compactify(how="smallest")``). Once the k-hop ball is
+larger than ``n`` (always, on a ~5k-node airfoil remesh) the truncation is by
+node id, which:
+
+  * discards the ring / hop structure entirely, and
+  * gives no guarantee that far rings are represented at all — the attention
+    receptive field is whatever the low-id nodes happen to be.
+
+This module keeps the same BFS substrate (``mesh_sim`` graphblas levels) but
+selects the ``n`` slots **stratified by hop-ring**: near rings kept densely,
+far rings sub-sampled with a geometric budget. That yields a genuine
+multi-scale, surface-intrinsic neighbourhood (dense local + coarse far-field)
+for the *same* ``n`` — i.e. a wider effective receptive field per byte of VRAM.
+
+It also returns, alongside the index array, the **hop-distance (ring id) of each
+selected slot**, so a downstream attention can add a learned relative-geodesic
+positional bias (see ``layers/ring_attention.py``).
+
+Output format is identical to the stock extractor: ``(n_elem, n_max)`` int32
+arrays padded with ``-1``, ready for the grouped/sparse-attention gather.
+"""
 
 from typing import Dict, List, Tuple
 
 import numpy as np
 
-# mesh_sim.utils_ml runs graphblas.init() at import time, import it before the
+# mesh_sim.utils_ml runs graphblas.init() at import time; import it before the
 # bfs module (same ordering constraint the 3-mesh package documents).
 from mesh_sim.utils_ml import pad_neighbors  # noqa: F401  (re-exported for parity)
 from mesh_sim.algos.bfs import get_bfs_matrix
@@ -23,18 +50,18 @@ def default_ring_quotas(
     """
     Geometric per-ring slot budget summing to (about) ``n_max``.
 
-    Ring 0 (the element itself) gets one slot. The remaining
+    Ring 0 (the element itself) always gets exactly one slot. The remaining
     ``n_max - 1`` slots are split across rings ``1..max_hops`` with weights
     ``decay**(r-1)`` — so ring 1 is densest and each further ring gets a
-    ``decay`` fraction, but each ring is assigned at least one slot.
+    ``decay`` fraction, but every reachable ring is guaranteed at least one slot.
 
     Parameters
     ----------
-    n_max  int
+    n_max : int
         Total neighbour slots per element (the attention window width).
-    max_hops  int
+    max_hops : int
         Number of BFS rings considered.
-    decay  float
+    decay : float
         Geometric decay of the per-ring budget (0 < decay <= 1). Smaller ->
         more concentrated on the near field.
 
@@ -62,7 +89,7 @@ def _select_ring_stratified(
     """
     Pick <= ``n_max`` neighbours of one element, stratified by hop-ring.
 
-    Per ring keep everything if the ring has <= quota members, else randomly
+    Per ring: keep everything if the ring has <= quota members, else randomly
     sub-sample ``quota`` of them (the far-field sampling — this is also what
     makes the neighbourhood a cheap on-the-fly augmentation when ``rng`` varies).
     After the quota pass, if slots remain unfilled (sparse far rings), top up
@@ -70,9 +97,9 @@ def _select_ring_stratified(
 
     Returns
     -------
-    sel_cols  np.ndarray
+    sel_cols : np.ndarray
         Selected neighbour indices (nearest-first), length <= ``n_max``.
-    sel_rings  np.ndarray
+    sel_rings : np.ndarray
         Hop distance of each selected neighbour, aligned with ``sel_cols``.
     """
     order = np.argsort(levels, kind="stable")
@@ -100,7 +127,7 @@ def _select_ring_stratified(
             chosen_mask[spare[:need]] = True
 
     sel = np.where(chosen_mask)[0]
-    # trim if a ring overshot the total (rare), keep nearest
+    # trim if a ring overshot the total (rare); keep nearest
     if sel.size > n_max:
         sel = sel[np.argsort(levels[sel], kind="stable")[:n_max]]
 
@@ -122,7 +149,7 @@ def _rings_for_mode(
     """
     Build the ``(n_elem, n_max)`` index + ring arrays for one element type.
     """
-    # BFS level matrix D D[i, j] == hop distance i->j (0 on the diagonal).
+    # BFS level matrix D: D[i, j] == hop distance i->j (0 on the diagonal).
     # `_max` early-stops BFS once the average collected degree passes it, so we
     # ask for a few times the window to be sure every ring up to max_hops is seen.
     D = get_bfs_matrix(
@@ -183,45 +210,45 @@ def extract_geodesic_ring_neighborhoods(
 
     Parameters
     ----------
-    inc  dict
+    inc : dict
         Incidence bundle with (some of) the keys ``d_0`` (v2e, shape (m, n)) and
         ``d_1`` (e2f, shape (k, m)) as scipy sparse matrices, matching what the
         dataset already builds for d_0 / d_1. ``inc`` may also carry ``n_v`` /
         ``n_e`` / ``n_f`` counts (used only for ``clip_nbors``).
-    v_max, e_max, f_max  int
+    v_max, e_max, f_max : int
         Window widths per element type.
-    max_hops  int
+    max_hops : int
         Number of BFS rings to consider before stratified selection.
-    dilations  int
+    dilations : int
         BFS hop dilation (passed through to ``get_bfs_matrix``).
-    decay  float
+    decay : float
         Geometric per-ring budget decay (see ``default_ring_quotas``).
-    quotas  dict | None
-        Optional explicit ``{mode: {ring: budget}}`` override, ``None`` -> default.
-    clip_nbors  bool
+    quotas : dict | None
+        Optional explicit ``{mode: {ring: budget}}`` override; ``None`` -> default.
+    clip_nbors : bool
         If True, cap each window at ``sqrt(n_elem)`` like the stock extractor.
-    seed  int | None
+    seed : int | None
         RNG seed for the far-field sub-sampling (vary per epoch for augmentation).
-    modes  tuple of str
-        Which element neighbourhoods to build, subset of ``("v", "e", "f")``.
+    modes : tuple of str
+        Which element neighbourhoods to build; subset of ``("v", "e", "f")``.
 
     Returns
     -------
     dict
         ``{"v_idx", "v_ring", "e_idx", "e_ring", "f_idx", "f_ring"}`` for the
-        requested modes. ``*_idx`` are the ``-1``-padded gather indices, ``*_ring``
+        requested modes. ``*_idx`` are the ``-1``-padded gather indices; ``*_ring``
         hold the hop distance of each slot (``-1`` on pad), for the ring bias.
     """
     rng = np.random.RandomState(seed)
 
-    d_0 = inc.get("d_0")  # v2e  (m edges, n verts)
-    d_1 = inc.get("d_1")  # e2f  (k faces, m edges)
+    d_0 = inc.get("d_0")  # v2e : (m edges, n verts)
+    d_1 = inc.get("d_1")  # e2f : (k faces, m edges)
 
-    # adjacency source per element (matches mesh_opformer_3_mesh.extract_tet_neighborhoods)
-    #   v  v2e = d_0.T  (verts x edges)   [inc_type "v2e" -> vertex adjacency]
-    #   e  e2v = d_0    (edges x verts)   [inc_type "e2v" -> edge line graph]
-    #   f  f2e = d_1    (faces x edges)   [inc_type "f2e" -> face line graph]
-    # d_0 is the boundary operator (m edges, n verts), d_1 is (k faces, m edges).
+    # adjacency source per element (matches mesh_opformer_3_mesh.extract_tet_neighborhoods):
+    #   v : v2e = d_0.T  (verts x edges)   [inc_type "v2e" -> vertex adjacency]
+    #   e : e2v = d_0    (edges x verts)   [inc_type "e2v" -> edge line graph]
+    #   f : f2e = d_1    (faces x edges)   [inc_type "f2e" -> face line graph]
+    # d_0 is the boundary operator (m edges, n verts); d_1 is (k faces, m edges).
     sources = {
         "v": (None if d_0 is None else d_0.T.tocsr(), "v2e", v_max),
         "e": (d_0, "e2v", e_max),

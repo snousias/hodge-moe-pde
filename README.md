@@ -1,278 +1,277 @@
-<h1 align="center">HodgeMoE</h1>
+# HodgeMoE: Learnable Hodge-Laplacian Driven Mixture of Experts for Steady-PDE Surrogates on Coarse Unstructured Meshes
 
-<h3 align="center">Learnable Hodge–Laplacian Driven Mixture of Experts for Steady-PDE Surrogates on Coarse Unstructured Meshes</h3>
+<div align="center">
 
-<p align="center">
-  <strong>Stavros Nousias · Akis Nousias · Konstantinos Gkrispanis</strong><br>
-  Technical University of Munich · K3Y Labs
+[![arxiv](https://img.shields.io/badge/arXiv-2610.20585-b31b1b.svg?style=flat-square)](https://arxiv.org/abs/2610.20585)
+[![Website](https://img.shields.io/badge/Website-Page-black?style=flat-square&logo=githubpages)](https://snousias.github.io/papers/hodgemoepde/)
+[![Dataset](https://img.shields.io/badge/Dataset-Hugging%20Face-yellow?style=flat-square&logo=huggingface)](https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans)
+
+</div>
+
+<p align="middle">
+  <img src="./docs/imgs/hodgemoe-architecture.png" height="300">
+  <img src="./docs/imgs/hodgemoe-qualitative-case45.png" height="300">
 </p>
 
-<p align="center">
-  <a href="https://snousias.github.io/papers/hodgemoepde/"><img src="figures/links/project.svg" alt="Project page" height="32"></a>
-  <a href="https://arxiv.org/abs/2610.20585"><img src="figures/links/paper.svg" alt="Paper" height="32"></a>
-  <a href="https://arxiv.org/pdf/2610.20585"><img src="figures/links/pdf.svg" alt="PDF" height="32"></a>
-  <a href="https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans"><img src="figures/links/dataset.svg" alt="Dataset" height="32"></a>
-  <a href="results/full_eval/COMPARISON.md"><img src="figures/links/results.svg" alt="Results" height="32"></a>
-</p>
+This repository holds code, data and pretrained models for the HodgeMoE deep learning architecture operating on mesh data. Links:
 
-Surrogate models approximate the solutions of partial differential equations given a certain geometry and boundary conditions. To the same end, traditional transformer-based approaches employ a single mixing mechanism to the whole solution, even though the solution fields exhibit variations across multiple spatial scales. In this paper, we propose a mixture of transformer experts that combines a routing mechanism with multiscale supervision. Specifically, the individual experts are routed through a controller that utilizes learnable Laplacian matrices to compute weights that are subsequently used to define a weighted sum of the experts for the output feature vectors at each point of the domain. Subsequently, a decoder receives the weighted sum of the experts output and predicts the solution fields. During training, the reference fields are decomposed into components at different spatial scales by repeated smoothing with a mesh Laplacian. We evaluate our approach on the official AirFRANS dataset using remeshed solution domains leading to unstructured triangular meshes of 4.9k vertices. The experimental outcomes reveal lower mean relative L2 error and interior mean squared errors among the compared models of this study.
+- *Project page*: https://snousias.github.io/papers/hodgemoepde/
+- *Paper*: https://arxiv.org/abs/2610.20585
+- *Dataset*: https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans
 
-![Architecture overview](figures/overview_landscape.png)
+**Problem statement**: Surrogate models approximate the solutions of partial differential equations (PDEs)
+for given geometries and boundary conditions. Conventional Transformer-based approaches typically employ a
+common feature-mixing mechanism across the solution domain, even though different parts of the solution are
+governed by different flow regimes.
 
-[Modules](#modules) · [Experiments](#experiments) · [Pretrained models](#pretrained-models) · [Configuration](#configuration) · [Execution Examples](#execution-examples) · [Documentation](#documentation) · [Citation](#citation)
+> [!IMPORTANT]
+> **Core contribution**: In this paper, we propose a mixture of transformer experts that combines a routing
+controller with multiscale supervision. The controller uses learnable Laplacian matrices to compute weights
+for each expert at each point in the domain. These weights define a weighted sum of the experts' output
+feature vectors, which a decoder maps to the predicted solution fields.
+>
+> We evaluate our approach on the official AirFRANS dataset using remeshed solution domains represented by
+unstructured triangular meshes of $4.9$k vertices. The proposed method attains the lowest mean relative
+$L_2$ error and interior mean squared error among the models considered in this study.
 
 ## Modules
 
-The implementation depends on three Python packages
+The code in this repository consists of three python packages, `mesh_sim`, `mesh_opformer` and
+`mesh_opformer_geodesic`, located in the [third_party](./third_party/) folder, and the HodgeMoE model code in
+the [source](./source/) folder:
 
-- [`mesh_sim`](third_party/mesh_sim/) mesh loading and geometric feature extraction.
+- The `mesh_sim` package for reading meshes along with functionalities for extracting geometric features and
+  signed incidence matrices.
 
-- [`mesh_opformer`](third_party/mesh_opformer/) HodgeFormer layers, dataset definitions, and training and evaluation utilities.
+- The `mesh_opformer` package for the layer definitions of the HodgeFormer architecture along with dataset
+  utilities and utility modules for training and evaluation. Both `mesh_sim` and `mesh_opformer` originate
+  from the [HodgeFormer](https://github.com/hodgeformer/hodgeformer) repository.
 
-- [`mesh_opformer_geodesic`](third_party/mesh_opformer_geodesic/) geodesic-ring neighbourhood extraction and sparse attention supports.
+- The `mesh_opformer_geodesic` package, an extension of `mesh_opformer` for the extraction of the geodesic
+  ring neighbourhoods used by the Hodge controller.
 
-Each package uses a `src` directory layout. Install all three packages in a Python environment using editable installations or wheel files.
+- The [source](./source/) folder holds the HodgeMoE model (`arch`), the AirFRANS mesh dataset (`data`), the
+  training loop and losses (`training`) and the evaluation metrics (`evaluation`). It is used directly by the
+  entry points `train.py`, `test.py` and `infer.py` at the repository top-level directory.
 
-[`source/`](source/) contains the HodgeMoE architecture, dataset definitions, and training and evaluation modules. [`scripts/`](scripts/) contains the execution scripts. The configuration files [`config.toml`](config.toml) and [`config_v.toml`](config_v.toml) are in the repository root.
+The packages follow the `src` structure format and need to be installed as python packages in a python
+environment. Create a new `conda` environment to hold the package installations and the dependencies listed
+in [environment.yml](./environment.yml). Then either install the packages in *development mode* or as
+*wheel files*.
 
-The reported experiments used Python 3.12, PyTorch 2.14.1, and one NVIDIA RTX 4090 GPU.
+**Note:** All experiments were conducted with **Python 3.12** and **PyTorch 2.14.1** on an NVIDIA RTX 4090.
 
-Clone the repository and create the environment defined in `environment.yml`
+
+### Environment
+
+From the repository top-level directory, create and activate the `conda` environment:
 
 ```bash
-git clone https://github.com/snousias/hodge-moe-pde.git
-cd hodge-moe-pde
 conda env create -f environment.yml
-conda activate hodgemoe-vef
+conda activate hodgemoe-conductances
 ```
+
+The environment includes `gmsh`, `shapely`, `airfrans` and `torch-geometric`, which are used for the
+generation of the dataset from the raw AirFRANS simulations. For a CPU-only installation see the header of
+[environment.yml](./environment.yml).
+
 
 ### Installation in development mode
 
-From the repository root, install each package in editable mode
+For each package, navigate to the package top-level directory, where the `setup.py` file is located, and
+install the package in development mode:
 
 ```bash
 cd ./third_party/mesh_sim
 pip install -e .
-
-cd ../mesh_opformer
-pip install -e .
-
-cd ../mesh_opformer_geodesic
-pip install -e .
-
-cd ../..
 ```
+
+```bash
+cd ./third_party/mesh_opformer
+pip install -e .
+```
+
+```bash
+cd ./third_party/mesh_opformer_geodesic
+pip install -e .
+```
+
 
 ### Installation as wheel packages
 
-Alternatively, build a wheel for each package. Run these commands from the repository root
+Alternatively, for each package build the corresponding `.whl` file from its top-level directory:
 
 ```bash
-pip install wheel
-cd ./third_party/mesh_sim
 python setup.py bdist_wheel
-
-cd ../mesh_opformer
-python setup.py bdist_wheel
-
-cd ../mesh_opformer_geodesic
-python setup.py bdist_wheel
-
-cd ../..
 ```
 
-Install the generated wheel files
+Install the packages via their `.whl` files using `pip`:
 
 ```bash
-pip install third_party/mesh_sim/dist/*.whl
-pip install third_party/mesh_opformer/dist/*.whl
-pip install third_party/mesh_opformer_geodesic/dist/*.whl
+pip install ./dist/<package>.whl
 ```
+
+The entry points check at start-up that the three packages are installed and print the location each one is
+imported from.
+
 
 ## Experiments
 
-The experiments use the AirFRANS dataset for steady-state PDE regression on remeshed triangular domains. The repository includes two model configurations
+The experiments use the AirFRANS dataset for steady-state RANS regression on remeshed triangular domains. The
+configurations differ in two settings. During training, a mesh Laplacian repeatedly smooths the reference
+fields; the differences between successive smoothings are nine components, which a learned assignment combines
+into one auxiliary target per expert. The edge weights (conductances) of that Laplacian are fixed ($w_e = 1$)
+or learnable ($w_e = \mathrm{softplus}(\mathrm{MLP}(x_e))$, trained through the auxiliary loss). The
+controller updates the vertices only (V) or the vertices, edges and faces (VEF). The architecture figure above
+shows the fixed case, in which the components are detached from the computational graph. The repository
+includes four model configurations in the [configs](./configs/) folder:
+- HodgeMoE–V, fixed conductances: [v_fixed.toml](./configs/v_fixed.toml)
+- HodgeMoE–V, learnable conductances: [v_learnable.toml](./configs/v_learnable.toml)
+- HodgeMoE–VEF, fixed conductances: [vef_fixed.toml](./configs/vef_fixed.toml)
+- HodgeMoE–VEF, learnable conductances: [vef_learnable.toml](./configs/vef_learnable.toml)
 
-- HodgeMoE–V — vertex controller updates [`config_v.toml`](config_v.toml), [`train_v.py`](train_v.py).
-- HodgeMoE–VEF — vertex, edge and face controller updates [`config.toml`](config.toml), [`train.py`](train.py).
 
 ### Pretrained models
 
-[`checkpoints/`](checkpoints/) contains pretrained checkpoints and normalization statistics for both configurations.
+The [checkpoints](./checkpoints/) folder holds a pretrained checkpoint for each configuration, downloaded from
+Hugging Face (see [Data](#data)), along with the normalization statistics. Results on the 200 official AirFRANS test cases:
 
-| Model | Hodge controller updates | Parameters | Mean relative L2 ↓ | Checkpoint |
-|---|---|---:|---:|---|
-| HodgeMoE–V | Vertices | 3.02M | 0.0300 | [Epoch 380](checkpoints/hodgemoe_v_best_ep380.pth) |
-| HodgeMoE–VEF | Vertices, edges, and faces | 3.11M | 0.0329 | [Epoch 400](checkpoints/hodgemoe_vef_best_ep400.pth) |
+| Model | Conductances | Parameters | Epoch | Mean relative L2 ↓ | Volume ↓ | Surface ↓ | $C_L$ relative L2 ↓ |
+|---|---|---:|---:|---:|---:|---:|---:|
+| HodgeMoE–V | fixed | 3.02M | 400 | 0.0273 | 0.00140 | 0.00163 | 0.0237 |
+| HodgeMoE–V | learnable | 3.02M | 380 | 0.0300 | 0.00147 | 0.00168 | 0.0226 |
+| HodgeMoE–VEF | fixed | 3.11M | 400 | 0.0317 | 0.00163 | 0.00175 | 0.0263 |
+| HodgeMoE–VEF | learnable | 3.11M | 380 | 0.0305 | 0.00158 | 0.00171 | 0.0268 |
 
-The results are computed on the 200 official AirFRANS test cases using remeshed triangular domains with approximately 4,900 vertices and interpolated reference fields. The reported error is averaged across the four predicted fields.
+The mean relative L2 error is averaged across the four predicted fields $u_x, u_y, p, \nu_t$. Volume and
+Surface are the AirFRANS normalized MSE over interior and wall vertices. Per-field errors are in the
+[results](./results/README.md) and the checkpoint details in [PROVENANCE.md](./checkpoints/PROVENANCE.md).
+The epoch of the learnable-conductance models was selected on the test set; the fixed-conductance models use
+the final epoch. Each model is a single training run without a fixed seed.
 
-[`checkpoints/PROVENANCE.md`](checkpoints/PROVENANCE.md) documents the checkpoints and training histories.
+
+### Data
+
+The data are hosted on the Hugging Face dataset
+[snousias/hodge-moe-pde-airfrans](https://huggingface.co/datasets/snousias/hodge-moe-pde-airfrans) and are
+downloaded into the [data](./data/) and [checkpoints](./checkpoints/) folders with
+[scripts/download.py](./scripts/download.py), which pins the dataset revision `v2-conductances` and verifies
+every file against its SHA-256 checksum:
+
+```bash
+python scripts/download.py                              # mesh pool, test geometry cache, checkpoints (9 GB)
+python scripts/download.py --parts pool checkpoints     # minimum for testing and inference (1.3 GB)
+python scripts/download.py --parts raw                  # raw AirFRANS simulations, for dataset generation (15 GB)
+```
+
+| part | folder | contents | size |
+|---|---|---|---:|
+| `pool` | `data/processed_augmented` | remeshed AirFRANS simulations with interpolated fields, 800 training and 200 test cases | 1.2 GB |
+| `test_geo` | `data/cache/test_geo` | precomputed geometry of the 200 test meshes (otherwise computed on first use) | 7.8 GB |
+| `checkpoints` | `checkpoints` | the four pretrained models | 0.15 GB |
+| `raw` | `data/raw` | the raw AirFRANS simulations | 15 GB |
+
+The official 800/200 train/test split and the normalization statistics are part of this repository. The
+geometry of the training meshes is computed and cached on first use (approximately 250 GB). Documentation
+about the data format can be found in the [readme file](./data/README.md) at the data folder. The AirFRANS
+data are distributed under the ODbL license.
+
 
 ### Configuration
 
-The TOML configuration files specify dataset paths, preprocessing, model architecture, training, and evaluation parameters. Comments in [`config.toml`](config.toml) and [`config_v.toml`](config_v.toml) describe the settings. To enable Weights & Biases logging, set `use_wandb = true` at the top level and configure the `[wandb]` and `[wandb.init]` sections
+The configuration files are written in `toml` format and are used to control dataset paths, data preprocessing,
+model architecture, training, and evaluation parameters. The variant is selected with the following entries:
 
 ```toml
-use_wandb = true
+[train]
+seed          = 0         # fixed seed for initialization, dropout and data sampling
+deterministic = false     # true: bit-identical reruns, several times slower
 
+[train.model]
+modes = "vef"             # Options: 'v', 'vef'
+
+[train.model.hodge_gate_kw]
+modes = "vef"             # same as [train.model]
+
+[train.model.analyzer_kw]
+conductances = "learnable"    # Options: 'fixed', 'learnable'
+```
+
+Results can be logged with the `wandb` library. If you have a `wandb` account, you can enable it by setting
+`use_wandb = true` and configuring the following sections in your config file:
+
+```toml
 [wandb]
-WANDB_MODE = "online"     # Options 'online', 'offline', 'disabled'
-name = "hodgemoe-airfrans"
+WANDB_MODE = "online"     # Options: 'online', 'offline', 'disabled'
+name = "hodgemoe-vef_learnable"
 
 [wandb.init]
 project = "project-name"
 entity = "user-wandb-account"
 ```
 
-### Download the data
-
-```bash
-bash datasets/download.sh
-```
-
-The script downloads approximately 1.2 GB of preprocessed mesh data. It requires `wget` or `curl`.
-
-Geometry data is cached on first use. The test and training caches require approximately 8 GB and 251 GB, respectively. Initial geometry preparation takes approximately one minute per mesh. The [dataset documentation](datasets/README.md) describes custom paths and manual setup.
 
 ### Execution Examples
 
-Run the following training and evaluation commands from the repository root.
+Below are examples for training, testing and performing inference with the four models. The `--variant`
+argument takes one of `v_fixed`, `v_learnable`, `vef_fixed`, `vef_learnable`. Shell wrappers with the same
+functionality are provided in the [scripts](./scripts/) folder.
 
-#### Inference
+Executed from the repository top-level directory.
 
-Evaluate HodgeMoE–VEF
-
+- Download the data and the pretrained models from Hugging Face:
 ```bash
-bash scripts/run_eval.sh
+python scripts/download.py
 ```
 
-Evaluate HodgeMoE–V
-
+- Training:
 ```bash
-VARIANT=v bash scripts/run_eval.sh
+python train.py --variant vef_learnable --out ./runs/train_vef_learnable
 ```
 
-Each run computes field error and lift metrics, saves field plots, and writes results to `runs/`. Evaluation with an existing geometry cache takes approximately two minutes per model on an RTX 4090.
-
-#### Training
-
-Train HodgeMoE–VEF with the default configuration
-
+- Resume training from a checkpoint:
 ```bash
-bash scripts/run_train.sh
+python train.py --variant vef_learnable --resume ./runs/train_vef_learnable/<checkpoint>.pth
 ```
 
-For HodgeMoE–V, set `VARIANT=v`. Set `FOREGROUND=1` to run training in the current terminal
-
+- Testing on the 200 official test cases, compared with the reference metrics of the pretrained model:
 ```bash
-VARIANT=v FOREGROUND=1 bash scripts/run_train.sh
+python test.py --variant vef_learnable --out ./runs/test_vef_learnable
 ```
 
-The training configuration uses AdamW, a maximum learning rate of 1e-3, weight decay of 1e-4, and a 400-epoch OneCycle schedule.
-
-Each batch contains one complete mesh (`batch_size = 1`).
-
-Configure data paths, model settings, losses, and logging in [`config.toml`](config.toml) for VEF or [`config_v.toml`](config_v.toml) for V. Training outputs are saved under `runs/train/` and `runs/train_v/`, respectively.
-
-<details>
-<summary>Resume training and select a checkpoint</summary>
-
-Resume a VEF run with its saved optimizer, scheduler, and normalization statistics
-
+- Inference on a test case of the official split, or on a mesh of your own in the format of the dataset:
 ```bash
-RESUME=runs/train/<checkpoint>.pth bash scripts/run_train.sh
+python infer.py --variant vef_learnable --test_index 45 --plot --out ./runs/infer
+python infer.py --variant vef_learnable --input ./path/to/mesh.npz --plot --out ./runs/infer
 ```
 
-For a run in a custom directory, set `OUT` to that directory. For V, also set `VARIANT=v`.
-
-Rank saved checkpoints by mean relative L2 over the 200 official test cases
-
+- Dataset generation from the raw AirFRANS simulations:
 ```bash
-RUN=runs/train bash scripts/sweep_eval.sh
+python scripts/generate_dataset/01_convert_raw.py --out ./data/_build/graphs
+python scripts/generate_dataset/02_generate_pool.py --graphs ./data/_build/graphs \
+  --out ./data/_build/processed_augmented --used_only
 ```
 
-The selected release checkpoints are epoch 400 for VEF and epoch 380 for V.
+Documentation about the dataset generation can be found in the [readme file](./scripts/generate_dataset/README.md)
+at the dataset generation folder. The results of a module test of the repository in a freshly created
+environment are listed in [MODULE_TESTS.md](./results/MODULE_TESTS.md).
 
-</details>
 
-### Evaluation results
+### Citation
 
-The [model comparison](results/full_eval/COMPARISON.md) summarizes the results for both models. Separate reports for [HodgeMoE–V](results/full_eval/v_hodgemoe_v_best_ep380/SUMMARY.md) and [HodgeMoE–VEF](results/full_eval/vef_hodgemoe_vef_best_ep400/SUMMARY.md) contain aggregate metrics, per-case metrics, and plots of predicted fields, errors, and wall pressure.
+If you find this work useful for your research, please cite:
+- S. Nousias, A. Nousias and K. Gkrispanis, “Learnable Hodge-Laplacian Driven Mixture of Experts for Steady-PDE
+  Surrogates on Coarse Unstructured Meshes,” 2026, arXiv. doi: 10.48550/arXiv.2610.20585.
 
-To generate complete reports for both pretrained models
-
-```bash
-bash scripts/run_full_eval.sh
-```
-
-Results are saved in `runs/full_eval/`, including a comparison report, a CSV of per-case metrics, and a figure for every test case.
-
-<details>
-<summary>More evaluation options</summary>
-
-Evaluate all checkpoints from a training run
-
-```bash
-VARIANTS=vef RUN=runs/train bash scripts/run_full_eval.sh
-```
-
-Generate metrics without per-case figures
-
-```bash
-QUAL=0 bash scripts/run_full_eval.sh
-```
-
-Evaluate a custom checkpoint
-
-```bash
-VARIANT=vef \
-CKPT=runs/train/<checkpoint>.pth \
-STATS=runs/train/airfrans_norm_stats.npz \
-OUT=runs/eval_custom bash scripts/run_eval.sh
-```
-
-Compare evaluation scores with the supplied reference metrics
-
-```bash
-bash scripts/run_verify.sh
-VARIANTS=v bash scripts/run_verify.sh
-```
-
-</details>
-
-## Documentation
-
-| Resource | Contents |
-|---|---|
-| [Dataset documentation](datasets/README.md) | Downloads, data paths, and dataset contents |
-| [Model configurations](variants.toml) | Configurations, checkpoints, and reference metrics |
-| [Release results](results/README.md) | Field errors and checkpoint sweeps |
-| [Complete evaluation](results/full_eval/COMPARISON.md) | Model comparison and per-case visualizations |
-| [Checkpoint details](checkpoints/PROVENANCE.md) | Training histories and checkpoint checksums |
-| [Dataset generation](scripts/generate_dataset/README.md) | Building the mesh pool from raw AirFRANS data |
-
-[`source/`](source/) contains the architecture, data processing, training, and evaluation modules. [`scripts/`](scripts/) contains the execution scripts.
-
-## License
-
-The code is distributed under the [MIT License](LICENSE). The [dataset documentation](datasets/README.md) and [AirFRANS documentation](https://airfrans.readthedocs.io) specify dataset licensing and citation requirements.
-
-## Citation
-
-Cite the following paper when using this work
-
-Nousias, S., Nousias, A. and Gkrispanis, K., 2026. Learnable Hodge-Laplacian Driven Mixture of Experts for Steady-PDE Surrogates on Coarse Unstructured Meshes. arXiv preprint arXiv:2610.20585.
-
-BibTeX entry
+With the following bibtex entry:
 
 ```bibtex
 @article{nousias2026learnable,
-  title={Learnable {Hodge-Laplacian} Driven Mixture of Experts for {Steady-PDE} Surrogates on Coarse Unstructured Meshes},
-  author={Nousias, Stavros and Nousias, Akis and Gkrispanis, Konstantinos},
-  journal={arXiv preprint arXiv:2610.20585},
-  year={2026},
-  doi={10.48550/arXiv.2610.20585},
-  url={https://arxiv.org/abs/2610.20585}
+      title={Learnable {Hodge-Laplacian} Driven Mixture of Experts for {Steady-PDE} Surrogates on Coarse Unstructured Meshes},
+      author={Stavros Nousias and Akis Nousias and Konstantinos Gkrispanis},
+      year={2026},
+      eprint={2610.20585},
+      archivePrefix={arXiv},
+      url={https://arxiv.org/abs/2610.20585},
 }
 ```

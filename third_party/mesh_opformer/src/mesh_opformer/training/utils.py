@@ -32,21 +32,21 @@ def train_epoch(
 
     Parameters
     ----------
-    data_loader  torch.utils.data.DataLoader
+    data_loader : torch.utils.data.DataLoader
         A `pytorch` dataloader.
-    model  torch.nn.Module,
+    model : torch.nn.Module,
         A pytorch model.
-    loss_compute  torch.nn.loss
+    loss_compute : torch.nn.loss
         A torch loss calculation instance.
-    optimizer  torch.optim
+    optimizer : torch.optim
         A `pytorch` optimizer.
-    scheduler  torch.optim.lr_scheduler
+    scheduler : torch.optim.lr_scheduler
         A `pytorch` learning rate scheduler.
-    epoch  int
+    epoch : int
         Current training epoch.
-    device  torch.device
+    device : torch.device
         Device to use, i.e. cuda or cpu.
-    training_kw  Dict
+    training_kw : Dict
         Model training keyword arguments.
 
     Returns
@@ -57,7 +57,7 @@ def train_epoch(
     # switch into training mode and initialize statistics
     model.train()
 
-    # if training_kw["use_reg"] is True and training_kw["reg_type"] == "activations"
+    # if training_kw["use_reg"] is True and training_kw["reg_type"] == "activations":
     #     outputs = get_attention_activations(model)
 
     epochs = training_kw["epochs"]
@@ -91,24 +91,24 @@ def train_epoch(
             logits = model(*tensors, mask=None)
             loss = loss_compute(logits, label.squeeze(1))
 
-        # if training_kw["use_reg"] is True
+        # if training_kw["use_reg"] is True:
         #
         #     _lambda = training_kw["_lambda"]
         #
-        #     if training_kw["reg_type"] == "activations"
+        #     if training_kw["reg_type"] == "activations":
         #
         #         # Regularize with trend filtering
         #         d_0, d_1 = tensors[3], tensors[4]
         #
-        #         for space, activations in outputs.items()
+        #         for space, activations in outputs.items():
         #
-        #             if space == "v_linears"
+        #             if space == "v_linears":
         #                 loss += _graph_trend_filtering(activations, d_0, _lambda)
         #
-        #             if space == "e_linears"
+        #             if space == "e_linears":
         #                 loss += _graph_trend_filtering(activations, d_1, _lambda)
         #
-        #     if training_kw["reg_type"] == "weights"
+        #     if training_kw["reg_type"] == "weights":
         #
         #         Regularize with lasso
         #         loss += regularize_attention_weights(model, _lambda=l1_lambda)
@@ -143,7 +143,7 @@ def train_epoch(
         all_preds.append(preds)
 
         print(
-            "[TRAIN] [EPOCH:{}/{} ] [IDX {}/{}] Loss {:.4f} Accuracy {:.4f}\t".format(
+            "[TRAIN] [EPOCH:{}/{} ] [IDX: {}/{}] Loss: {:.4f} Accuracy: {:.4f}\t".format(
                 epoch, epochs, idx + 1, "UNK", loss.item(), train_metrics["acc"]
             )
         )
@@ -153,7 +153,7 @@ def train_epoch(
     try:
         _log = {"train_" + k: v for k, v in train_metrics.items()}
 
-        # if task == "segmentation"
+        # if task == "segmentation":
         #     _log.update(
         #         wandb_confusion_matrix_segmentation(all_trues, all_preds, "train_")
         #     )
@@ -174,15 +174,15 @@ def validate_epoch(data_loader, model, loss_compute, epoch, device, training_kw)
 
     Parameters
     ----------
-    training_kw  Dict
+    training_kw : Dict
         Model training keyword arguments.
-    data_loader  torch.utils.data.DataLoader
+    data_loader : torch.utils.data.DataLoader
         A `pytorch` dataloader.
-    model  torch.nn.Models
+    model : torch.nn.Models
         A `pytorch` model.
-    epoch  int
+    epoch : int
         Current epoch.
-    device  torch.device
+    device : torch.device
         Device to validate on i.e. 'cpu' or 'cuda'.
 
     Returns
@@ -235,7 +235,7 @@ def validate_epoch(data_loader, model, loss_compute, epoch, device, training_kw)
             )
 
             print(
-                "[VALID] [EPOCH:{}/{} ] [IDX {}/{}] Loss {:.4f} Accuracy {:.4f}\t".format(
+                "[VALID] [EPOCH:{}/{} ] [IDX: {}/{}] Loss: {:.4f} Accuracy: {:.4f}\t".format(
                     epoch, epochs, idx + 1, "UNK", loss.item(), val_metrics["acc"]
                 )
             )
@@ -269,21 +269,21 @@ def train_epoch_fc(
 
     Parameters
     ----------
-    data_loader  torch.utils.data.DataLoader
+    data_loader : torch.utils.data.DataLoader
         A `pytorch` dataloader.
-    model  torch.nn.Module,
+    model : torch.nn.Module,
         A pytorch model.
-    loss_compute  torch.nn.loss
+    loss_compute : torch.nn.loss
         A torch loss calculation instance.
-    optimizer  torch.optim
+    optimizer : torch.optim
         A `pytorch` optimizer.
-    scheduler  torch.optim.lr_scheduler
+    scheduler : torch.optim.lr_scheduler
         A `pytorch` learning rate scheduler.
-    epoch  int
+    epoch : int
         Current training epoch.
-    device  torch.device
+    device : torch.device
         Device to use, i.e. cuda or cpu.
-    training_kw  Dict
+    training_kw : Dict
         Model training keyword arguments.
 
     Returns
@@ -340,7 +340,7 @@ def train_epoch_fc(
             scaler.update()
 
         print(
-            "[TRAIN] [EPOCH:{}/{} ] [IDX {}/{}] Loss {:.4f}\t".format(
+            "[TRAIN] [EPOCH:{}/{} ] [IDX: {}/{}] Loss: {:.4f}\t".format(
                 epoch, epochs, idx + 1, "UNK", loss.item()
             )
         )
@@ -368,15 +368,15 @@ def validate_epoch_fc(data_loader, model, loss_compute, epoch, device, training_
 
     Parameters
     ----------
-    training_kw  Dict
+    training_kw : Dict
         Model training keyword arguments.
-    data_loader  torch.utils.data.DataLoader
+    data_loader : torch.utils.data.DataLoader
         A `pytorch` dataloader.
-    model  torch.nn.Models
+    model : torch.nn.Models
         A `pytorch` model.
-    epoch  int
+    epoch : int
         Current epoch.
-    device  torch.device
+    device : torch.device
         Device to validate on i.e. 'cpu' or 'cuda'.
 
     Returns
@@ -420,7 +420,7 @@ def validate_epoch_fc(data_loader, model, loss_compute, epoch, device, training_
                 loss = loss_compute(C_pred, C_gt)
 
             print(
-                "[VALID] [EPOCH:{}/{} ] [IDX {}/{}] Loss {:.4f}\t".format(
+                "[VALID] [EPOCH:{}/{} ] [IDX: {}/{}] Loss: {:.4f}\t".format(
                     epoch, epochs, idx + 1, "UNK", loss.item()
                 )
             )
@@ -505,13 +505,13 @@ def infer_epoch(data_loader, model, device, kw):
 
     Parameters
     ----------
-    data_loader  torch.utils.data.DataLoader
+    data_loader : torch.utils.data.DataLoader
         A `pytorch` dataloader.
-    model  torch.nn.Models
+    model : torch.nn.Models
         A `pytorch` model.
-    device  torch.device
+    device : torch.device
         Device to validate on i.e. 'cpu' or 'cuda'.
-    kw  Dict
+    kw : Dict
         Model training keyword arguments.
 
     Returns
@@ -624,15 +624,15 @@ def model_save(model, optimizer, scheduler, epoch, save_path):
 
     Parameters
     ----------
-    model  torch.nn.Module.
+    model : torch.nn.Module.
         An instantiation of a pytorch model.
-    optimizer  torch.optim
+    optimizer : torch.optim
         A `pytorch` optimizer.
-    scheduler  torch.optim.lr_scheduler
+    scheduler : torch.optim.lr_scheduler
         A `pytorch` learning rate scheduler.
-    epoch  int
+    epoch : int
         Current epoch in training loop.
-    save_path  str
+    save_path : str
         Save path to store model.
 
     Returns

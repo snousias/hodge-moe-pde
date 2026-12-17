@@ -28,21 +28,21 @@ class MeshPDEDataset(Dataset):
 
     Parameters
     ----------
-    mesh_paths  List[str]
+    mesh_paths : List[str]
         Paths to mesh files (.ply / .obj / .off).
-    press_paths  List[str]
-        Paths to ``press.npy`` arrays.  Each array must have length ≥ nv,
+    press_paths : List[str]
+        Paths to ``press.npy`` arrays.  Each array must have length ≥ nv;
         only the first ``nv`` values are used (extra CFD ghost nodes are
         silently discarded).
-    transforms  List[str] | None
+    transforms : List[str] | None
         Geometric augmentation tags applied to the mesh (e.g.
         ``["vertex_center_scale", "rotate", "jitter"]``).
-    press_mean  float | None
+    press_mean : float | None
         Pre-computed training-set mean for pressure normalisation.
         If ``None``, the raw pressure values are returned.
-    press_std  float | None
+    press_std : float | None
         Pre-computed training-set std for pressure normalisation.
-    extract_kw  Dict
+    extract_kw : Dict
         Keyword arguments forwarded to ``extract_mesh_features``.
     """
 
@@ -78,9 +78,9 @@ class MeshPDEDataset(Dataset):
         """
         Returns
         -------
-        tensors  tuple
+        tensors : tuple
             ``(x_v, x_e, x_f, d_0, d_1, v_idx, e_idx, f_idx)``
-        press  torch.FloatTensor, shape ``(nv,)``
+        press : torch.FloatTensor, shape ``(nv,)``
             Normalised pressure at each vertex.
         """
         vertices, faces = pp3d.read_mesh(self.mesh_paths[idx])
@@ -100,7 +100,7 @@ class MeshPDEDataset(Dataset):
 
         nv = x_v.shape[0]
 
-        # Load pressure, silently drop the last (3682 - nv) ghost-node values
+        # Load pressure; silently drop the last (3682 - nv) ghost-node values
         press = np.load(self.press_paths[idx]).astype(np.float32)[:nv]
 
         if self.press_mean is not None and self.press_std is not None:

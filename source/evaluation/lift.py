@@ -3,33 +3,22 @@
 #   main()  — mesh-native C_L / rho_L for one checkpoint
 # ========================================================================================
 #!/usr/bin/env python
-# __deployment_path_bootstrap__
-# The original case-based layout globbed every sibling case dir onto sys.path (a monorepo
-# convenience). This deployment is self-contained only its own root and shared/ are needed.
-import os as _o, sys as _s
-_ROOT = _o.path.dirname(_o.path.abspath(__file__))
-while _ROOT != _o.path.dirname(_ROOT) and not _o.path.isfile(
-        _o.path.join(_ROOT, "variants.toml")):
-    _ROOT = _o.path.dirname(_ROOT)                      # deployment root (holds variants.toml)
-for _d in (_o.path.join(_ROOT, "source", "shared"), _o.path.join(_ROOT, "source"), _ROOT):
-    if _d not in _s.path:
-        _s.path.insert(0, _d)
+# sys.path is set by the repository entry points (train.py, test.py, infer.py, _bootstrap.py).
 """
 MESH-NATIVE lift coefficient C_L / rho_L — NO interpolation to the raw ~177k CFD nodes.
 
-The lift coefficient is integrated over the MODEL'S OWN airfoil wall nodes
+The lift coefficient is integrated over the MODEL'S OWN airfoil wall nodes:
   C_L = ( basis(aoa) @ sum_edges p_edge * n_edge * L_edge )[1] / (0.5 * v^2)
-(pressure integral over the airfoil surface, rotated to the lift direction, the viscous / wall-shear
+(pressure integral over the airfoil surface, rotated to the lift direction; the viscous / wall-shear
 term is omitted — it is <1% of lift, as the AirFRANS paper notes). Computed identically for the
 predicted and the (interpolated-onto-the-mesh) true pressure, so it is a self-consistent own-grid
 metric. Reports C_L relative L2 and Spearman rho_L over the test set.
 
-Validation also computes the library's TRUE C_L (af.Simulation.force_coefficient, on the raw mesh)
+Validation: also computes the library's TRUE C_L (af.Simulation.force_coefficient, on the raw mesh)
 and reports its Spearman correlation with our mesh-native TRUE C_L — a high value confirms the
 mesh-native pressure integral captures lift correctly.
 
-    python eval_lift.py --variant vef --out runs/eval/lift
-    python eval_lift.py --cfg_path C --ckpt K --stats S --out O
+Usage: python eval_airfrans_cl_native.py --cfg_path <v18_3 cfg> --ckpt K --stats S --out O
 """
 import os, json, argparse
 import numpy as np
@@ -37,19 +26,14 @@ import torch
 import toml
 from torch.utils.data import DataLoader
 
-from data.dataset import AirfransV39Dataset as AirfransDataset, redim_targets, uinf
+from data.dataset import AirfransV39Dataset as AirfransV18_3Dataset, redim_targets, uinf
 from mesh_opformer.dataset import collate_batch_pde_fn
 from arch.model import build_v57_gated_hodge_vef_model as build_mesh_opformer_model
 from mesh_opformer.training.utils import validate_device
 from airfrans_native import spearman
-from paths import resolve_data_paths
-from variants import fill_args_or_exit, check_pairing_or_exit
 
-_DEPLOY_ROOT = _ROOT
-
-# Was a hardcoded absolute path, now read from cfg["data"]["data_root"] in main() below
-# (--cfg_path is required, so this is always overwritten before use).
-RAW_ROOT = None
+# Raw AirFRANS simulations, used only by the optional --validate cross-check against the airfrans library.
+RAW_ROOT = os.environ.get("AIRFRANS_RAW_ROOT", "data/raw")   # relative to the repository root
 
 
 def order_wall_loop(P):
@@ -89,29 +73,21 @@ def mesh_cl(pos, wall, p, normals, inlet):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", default=None,
-                    help="release variant from variants.toml (e.g. v, vef). Supplies the paths "
-                         "left out below, an explicit value always wins.")
-    ap.add_argument("--cfg_path", default=None); ap.add_argument("--ckpt", default=None)
-    ap.add_argument("--stats", default=None); ap.add_argument("--out", default="./eval_cl_native/")
-    ap.add_argument("--validate", type=int, default=30, help="N cases to cross-check vs library true C_L")
+    ap.add_argument("--cfg_path", required=True); ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--stats", required=True); ap.add_argument("--out", default="./eval_cl_native/")
+    ap.add_argument("--validate", type=int, default=0, help="N cases to cross-check vs library true C_L")
     args = ap.parse_args()
-    fill_args_or_exit(args, _DEPLOY_ROOT)
 
-    global RAW_ROOT
-    cfg = toml.load(args.cfg_path)
-    cfg = resolve_data_paths(cfg, _DEPLOY_ROOT)
-    RAW_ROOT = cfg["data"]["_raw_dataset_root"]
-    device = validate_device(cfg["device"]); os.makedirs(args.out, exist_ok=True)
+    cfg = toml.load(args.cfg_path); device = validate_device(cfg["device"]); os.makedirs(args.out, exist_ok=True)
     dcfg = cfg["dataset"]; split = json.load(open(dcfg["official_split_json"]))
     pool_dir = dcfg["data_root"]; K = dcfg.get("pool_K", 8)
     has_pool = lambda b: os.path.isfile(os.path.join(pool_dir, os.path.splitext(b)[0] + "__s0.npz"))
     test_names = [os.path.splitext(b)[0] for b in split["test"] if has_pool(b)]
     test_paths = [os.path.join(pool_dir, n + "__s0.npz") for n in test_names]
-    print(f"mesh-native C_L {len(test_names)} test samples (own-grid, no 177k interp)")
+    print(f"mesh-native C_L: {len(test_names)} test samples (own-grid, no 177k interp)")
 
     st = np.load(args.stats); fm, fs = st["feat_mean"], st["feat_std"]; tm, ts = st["target_mean"], st["target_std"]
-    ds = AirfransDataset(
+    ds = AirfransV18_3Dataset(
         test_names, pool_dir, K=K, train_augment=False,
         feature_cols=dcfg.get("feature_cols"), target_cols=dcfg.get("target_cols"),
         feat_mean=fm, feat_std=fs, target_mean=tm, target_std=ts,
@@ -121,9 +97,7 @@ def main():
 
     model = build_mesh_opformer_model(**cfg["train"]["model"]).to(device.type)
     ck = torch.load(args.ckpt, map_location=device.type, weights_only=False)
-    state = ck["state"] if "state" in ck else ck["model_state_dict"]
-    check_pairing_or_exit(cfg, state, args.cfg_path, args.ckpt, _DEPLOY_ROOT)
-    model.load_state_dict(state); model.eval()
+    model.load_state_dict(ck["state"] if "state" in ck else ck["model_state_dict"]); model.eval()
     print(f"ckpt {args.ckpt}")
 
     cl_true, cl_pred, cl_lib = [], [], []
@@ -152,14 +126,14 @@ def main():
     relL2 = float(np.linalg.norm(cl_true - cl_pred) / (np.linalg.norm(cl_true) + 1e-12))
     rho_L = spearman(cl_true, cl_pred)
     print("\n── MESH-NATIVE force metrics (own grid, no 177k interpolation) ──")
-    print(f"  C_L relative L2  {relL2:.4f}   [lower=better]")
-    print(f"  rho_L (Spearman) {rho_L:.4f}   [higher=better]")
+    print(f"  C_L relative L2 : {relL2:.4f}   [lower=better]")
+    print(f"  rho_L (Spearman): {rho_L:.4f}   [higher=better]")
     if cl_lib:
         cl_lib = np.array(cl_lib); ok = ~np.isnan(cl_lib)
         if ok.sum() > 3:
             val = spearman(cl_true[:len(cl_lib)][ok], cl_lib[ok])
             print(f"  [validation] mesh-native TRUE vs library TRUE C_L Spearman = {val:.4f} "
-                  f"(n={int(ok.sum())}, ~1.0 confirms the pressure integral captures lift)")
+                  f"(n={int(ok.sum())}; ~1.0 confirms the pressure integral captures lift)")
     np.savez(os.path.join(args.out, "cl_native.npz"), cl_true=cl_true, cl_pred=cl_pred, relL2=relL2, rho_L=rho_L)
     print(f"Saved -> {os.path.join(args.out, 'cl_native.npz')}")
 

@@ -1,0 +1,18 @@
+{
+  "variant": "vef_learnable",
+  "config": "configs/vef_learnable.toml",
+  "checkpoint": "checkpoints/hodgemoe_vef_learnable_ep380.pth",
+  "n_cases": 200,
+  "rel_l2": 0.03048712906835135,
+  "rel_l2_per_field": {
+    "u_x": 0.005896074983756989,
+    "u_y": 0.025391346011310816,
+    "p": 0.030483706658706068,
+    "nu_t": 0.06017738861963153
+  },
+  "r2": 0.9982605676325562,
+  "volume": 0.0015750077146015735,
+  "surf": 0.0017099574443279306,
+  "cl_rel_l2": 0.026807434639268487,
+  "rho_l": 0.9998919972999326
+}

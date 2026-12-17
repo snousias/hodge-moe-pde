@@ -221,10 +221,10 @@ def _collate_tensor_w_pad(elems: List[torch.Tensor], **kw) -> torch.Tensor:
     """
     Collate uneven tensors to maximum length.
     """
-    # elem = max(elems, key=lambda x x.size(0))
+    # elem = max(elems, key=lambda x: x.size(0))
     # out = None
 
-    # if torch.utils.data.get_worker_info() is not None
+    # if torch.utils.data.get_worker_info() is not None:
     #     # If we're in a background process, concatenate directly into a
     #     # shared memory tensor to avoid an extra copy
     #     numel = sum(elem.numel() for i in range(len(elems)))

@@ -47,13 +47,13 @@ def scatter_mean(src, t, index, dim, eps=1e-5):
 
     Parameters
     ----------
-    src  torch.Tensor
+    src : torch.Tensor
         An source tensor to add values on.
-    t torch.Tensor
+    t: torch.Tensor
         An input tensor to scatter in different indices.
-    index  torch.Tensor
+    index : torch.Tensor
         An index tensor.
-    eps  float
+    eps : float
         Small float for numerical stability
 
     Returns

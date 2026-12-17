@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 
-# NOTE Also need to check conjuctive Pooling
+# NOTE: Also need to check conjuctive Pooling:
 # https://github.com/JAEarly/MILTimeSeriesClassification/blob/master/millet/model/pooling.py
 
 
@@ -42,7 +42,7 @@ class MultiHeadAttentionGatedPooling(nn.Module):
 
         Parameters
         ----------
-        x_v  torch.Tensor
+        x_v : torch.Tensor
             Features as tensor of shape (n, d).
 
         Returns
@@ -71,7 +71,7 @@ class MultiHeadAttentionGatedPooling(nn.Module):
 
     def multi_head_attention_gated_pooling(self, x, q, k, g):
         """
-        Perform gated attention pooling as in Ilse et al. 2018
+        Perform gated attention pooling as in Ilse et al. 2018:
 
                 a = q @ (tanh(V @ x.T) * sigmoid(G @ x.T)).T
                 z = a @ x
@@ -129,7 +129,7 @@ class MultiHeadAttentionWeightedAverage(nn.Module):
 
         Parameters
         ----------
-        x_v  torch.Tensor
+        x_v : torch.Tensor
             Features as tensor of shape (n, d).
 
         Returns
@@ -195,7 +195,7 @@ class AdditiveAttentionWeightedAverage(nn.Module):
 
         Parameters
         ----------
-        x_v  torch.Tensor
+        x_v : torch.Tensor
             Features as tensor of shape (n, d).
 
         Returns

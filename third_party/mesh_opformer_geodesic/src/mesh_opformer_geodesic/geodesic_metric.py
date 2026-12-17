@@ -1,6 +1,37 @@
-"""Shortest-path neighbour lists with Euclidean edge-length weights.
+"""
+geodesic_metric.py
+------------------
+Metric (true geodesic-distance) ring neighbourhoods — a geometry-aware alternative to the
+hop-count rings of :mod:`neighborhoods`.
 
-Dijkstra distances are grouped into distance bands. The extractor returns padded indices and band IDs."""
+Why
+===
+:func:`neighborhoods.extract_geodesic_ring_neighborhoods` labels each neighbour by its **BFS hop
+count** and its edge weight is the uniform "1 per hop". On an *anisotropic* mesh (e.g. an airfoil
+boundary layer with very thin wall-normal cells) hop count is a poor proxy for physical distance:
+one wall-normal hop crosses a far smaller distance than one streamwise hop, so a "3-hop ring" mixes
+neighbours that are physically near (wall-normal) with ones that are far (streamwise).
+
+This module instead walks a **weighted shortest path** — Dijkstra with Euclidean edge lengths as
+weights (``d(u,v) = ‖P_u − P_v‖`` where ``P`` is the element position: vertex coordinate, edge
+midpoint, or face centroid) — and bins neighbours into **equal-width geodesic-distance rings**
+``ring(j) = min(⌊dist(i→j) / Δ⌋, n_rings−1)``. So a ring is a band of *physical distance*, the same
+Δ metres thick regardless of how the mesh happens to be discretised there.
+
+Selection is stratified per distance-ring exactly like the hop version (keep a ring whole if it fits
+its quota, else random sub-sample; top up with the nearest unchosen; output nearest-first). With
+``equal_quota=True`` (the default) **every ring gets the same slot budget** — so the attention window
+samples uniformly in *distance space* rather than in *node-count space*, giving each distance band the
+same representation regardless of how many mesh nodes populate it.
+
+Output format is identical to :func:`extract_geodesic_ring_neighborhoods` — ``(n_elem, n_max)`` int32
+``*_idx`` (gather indices, ``-1`` padded) and ``*_ring`` (the distance-band id per slot, for the
+``RingBias`` positional term) — so it is a drop-in geometry alternative.
+
+Cost: one bounded Dijkstra per element (scipy C kernel with a ``limit`` radius) + a per-element Python
+selection pass, comparable to the hop extractor; cache the result. A fused C version (the Dijkstra
+analogue of ``mesh_bfs_c``) could accelerate it further if cold-build time matters.
+"""
 
 from typing import Dict, Tuple
 
@@ -10,15 +41,15 @@ from scipy.sparse.csgraph import dijkstra
 
 from .neighborhoods import _select_ring_stratified
 
-# Element source matrix + whether to transpose to (n_elem x m), matching neighborhoods._INC_TYPE
-#   v  d_0.T (verts x edges) -> vertex adjacency      P = vertex coords
-#   e  d_0   (edges x verts) -> edge line graph       P = edge midpoints
-#   f  d_1   (faces x edges) -> face adjacency        P = face centroids
+# Element source matrix + whether to transpose to (n_elem x m), matching neighborhoods._INC_TYPE:
+#   v : d_0.T (verts x edges) -> vertex adjacency      P = vertex coords
+#   e : d_0   (edges x verts) -> edge line graph       P = edge midpoints
+#   f : d_1   (faces x edges) -> face adjacency        P = face centroids
 _SOURCE = {"v": ("d_0", True), "e": ("d_0", False), "f": ("d_1", False)}
 
 
 def equal_ring_quotas(n_max: int, n_rings: int) -> Dict[int, int]:
-    """Uniform per-ring slot budget. Ring 0 is the element **itself** (always exactly 1 slot), the
+    """Uniform per-ring slot budget. Ring 0 is the element **itself** (always exactly 1 slot); the
     ``n_rings`` geodesic-distance bands are rings ``1..n_rings`` and split the remaining ``n_max - 1``
     slots **equally**. This is the "same number of neighbours per distance band regardless of how many
     mesh nodes populate it" policy."""
@@ -32,7 +63,7 @@ def equal_ring_quotas(n_max: int, n_rings: int) -> Dict[int, int]:
 
 
 def _element_positions(inc: Dict[str, object], pos: np.ndarray) -> Dict[str, np.ndarray]:
-    """Position of each element type vertices (coords), edges (midpoints), faces (centroids)."""
+    """Position of each element type: vertices (coords), edges (midpoints), faces (centroids)."""
     pos = np.asarray(pos, dtype=np.float64)
     out = {"v": pos}
     d0 = inc.get("d_0")  # (n_e edges, n_v verts)
@@ -55,7 +86,7 @@ def _weighted_adjacency(mtrx, P: np.ndarray) -> csr_matrix:
     """Symmetric, positively weighted node->node adjacency for Dijkstra.
 
     Pattern = off-diagonal nonzeros of ``|mtrx| @ |mtrx|.T`` (elements that share a lower/upper
-    simplex — identical connectivity to the BFS graph), weight on edge (u, v) = ``‖P_u − P_v‖``.
+    simplex — identical connectivity to the BFS graph); weight on edge (u, v) = ``‖P_u − P_v‖``.
     """
     m = mtrx.tocsr().astype(np.float64)
     m.data = np.abs(m.data)
@@ -90,7 +121,7 @@ def _rings_for_mode_metric(
     W = _weighted_adjacency(mtrx, P)
     n_elem = W.shape[0]
 
-    # Ring width Δ and search radius R. Auto one ring ≈ one mean adjacency-edge length, so the
+    # Ring width Δ and search radius R. Auto: one ring ≈ one mean adjacency-edge length, so the
     # ball spans ~n_rings mean-edge-lengths of geodesic distance (the metric analogue of n_rings hops).
     mean_w = float(W.data.mean()) if W.nnz else 1.0
     dz = ring_width if ring_width is not None else mean_w
@@ -119,8 +150,8 @@ def _rings_for_mode_metric(
             order = np.argsort(dd, kind="stable")  # nearest-first so within-ring order is by true distance
             cols = reach[order].astype(np.int64)
             dist = dd[order]
-            # ring 0 == the source itself (dist 0, uniquely — all real edges have weight > 0), the
-            # Distance bands use IDs 1..n_rings, slot 0 contains the element itself.
+            # ring 0 == the source itself (dist 0, uniquely — all real edges have weight > 0); the
+            # n_rings equal-width distance bands are rings 1..n_rings. This guarantees slot 0 = self
             # and mirrors the hop extractor's "ring 0 = self, then rings".
             band = np.minimum((dist / dz).astype(np.int64), n_rings - 1)  # 0..n_rings-1
             levels = np.where(cols == i, 0, band + 1)                      # self->0, bands->1..n_rings
@@ -153,41 +184,41 @@ def extract_metric_ring_neighborhoods(
 
     Parameters
     ----------
-    inc  dict
+    inc : dict
         Incidence bundle with ``d_0`` (edges×verts) and ``d_1`` (faces×edges) scipy sparse matrices —
         the same bundle the dataset already passes to the hop extractor.
-    pos  np.ndarray (n_v, 2 or 3)
+    pos : np.ndarray (n_v, 2 or 3)
         Vertex coordinates — needed to weight the graph by Euclidean edge length and to place edge
         midpoints / face centroids.
-    v_max, e_max, f_max  int
+    v_max, e_max, f_max : int
         Window widths per element type.
-    n_rings  int
+    n_rings : int
         Number of equal-width geodesic-distance bands.
-    ring_width  float or None
+    ring_width : float or None
         Physical band width Δ. ``None`` → auto = mean adjacency-edge length for that stream (so one
         ring ≈ one edge-length of geodesic distance).
-    radius  float or None
+    radius : float or None
         Max geodesic distance searched (Dijkstra ``limit``). ``None`` → ``n_rings * ring_width``.
-    decay  float
+    decay : float
         Only used when ``equal_quota=False`` — geometric per-ring budget decay (see
         ``default_ring_quotas``).
-    equal_quota  bool
-        ``True`` (default) every distance ring gets the same slot budget (uniform sampling in
-        distance space). ``False`` geometric decay toward the near field, like the hop extractor.
-    quotas  dict or None
+    equal_quota : bool
+        ``True`` (default): every distance ring gets the same slot budget (uniform sampling in
+        distance space). ``False``: geometric decay toward the near field, like the hop extractor.
+    quotas : dict or None
         Optional explicit ``{mode: {ring: budget}}`` override.
-    clip_nbors  bool
+    clip_nbors : bool
         Cap each window at ``sqrt(n_elem)`` like the stock extractor.
-    seed  int or None
+    seed : int or None
         RNG seed for the per-ring sub-sampling (vary per epoch for augmentation).
-    modes  tuple of str
-        Which element neighbourhoods to build, subset of ``("v", "e", "f")``.
+    modes : tuple of str
+        Which element neighbourhoods to build; subset of ``("v", "e", "f")``.
 
     Returns
     -------
     dict
         ``{"v_idx","v_ring","e_idx","e_ring","f_idx","f_ring"}`` for the requested modes — identical
-        format to :func:`extract_geodesic_ring_neighborhoods`, ``*_ring`` now holds the
+        format to :func:`extract_geodesic_ring_neighborhoods`; ``*_ring`` now holds the
         distance-band id (0..n_rings-1) of each slot instead of the hop count.
     """
     rng = np.random.RandomState(seed)

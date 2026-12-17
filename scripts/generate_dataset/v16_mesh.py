@@ -1,7 +1,24 @@
 #!/usr/bin/env python
-"""Generate anisotropic triangular working meshes with gmsh and refinement near the airfoil.
+"""
+v16 anisotropic mesh builder (gmsh): true metric/boundary-layer remeshing.
 
-build_v16_mesh returns vertex coordinates, faces, and a wall-vertex mask."""
+Full-domain triangulation with the AIRFOIL CARVED OUT and ANISOTROPIC wall-stretched
+boundary-layer triangles hugging the airfoil (thin in the wall-normal direction), grading
+to a coarse far field. Unlike the v13/v14 MeshLab remesh (isotropic-adaptive), this is a
+genuine anisotropic BL mesh via gmsh's BoundaryLayer field + a distance-graded size field.
+
+Robustness: the airfoil outline is ordered into a GUARANTEED-SIMPLE (non-self-intersecting)
+polygon via a camber-line upper/lower split (`order_airfoil_camber`) — the earlier greedy
+nearest-neighbour ordering hopped between the close upper/lower surfaces of thin airfoils and
+produced self-intersecting loops, on which gmsh silently emitted zero triangles (~21% of the
+dataset). The outline is then arc-length resampled to `n_poly` points (keeps it simple, and
+matches the approved ~5k-vertex / ~10k-triangle resolution). If the BoundaryLayer field still
+fails for a pathological geometry, `build_v16_mesh` falls back down a bl_thick ladder and,
+last resort, to a graded (near-wall-refined, non-BL) mesh, so every sample yields a valid mesh.
+
+build_v16_mesh(pos, sdf, ...) -> (V[:,2], F, wall_vertex_mask)
+interpolate_fields reused from v13_mesh.
+"""
 import numpy as np
 from scipy.spatial import cKDTree
 import multiprocessing as _mp
@@ -10,10 +27,14 @@ from shapely.geometry import Polygon
 
 
 def order_airfoil_camber(P, nbin=60, eps=1e-6):
-    """Order airfoil boundary points using a local camber-line split.
+    """Order airfoil boundary points into a simple closed polygon.
 
-    Traverse upper points from leading to trailing edge and lower points in reverse.
-    Remove consecutive points separated by less than eps."""
+    Chord frame: LE = min-x point, TE = max-x point. Classify each point as upper/lower
+    by its offset from the local CAMBER line (per-x-station midpoint of the offsets),
+    which is robust to camber/undercamber where a straight chord line misclassifies. Then
+    walk upper LE->TE and lower TE->LE. Guarantees an x-monotone (hence simple) loop for
+    single-valued airfoils. Drops near-duplicate consecutive points.
+    """
     P = np.asarray(P, dtype="float64")
     i_le = int(np.argmin(P[:, 0])); i_te = int(np.argmax(P[:, 0]))
     le = P[i_le]; te = P[i_te]
@@ -45,9 +66,14 @@ def order_airfoil_camber(P, nbin=60, eps=1e-6):
 
 
 def _repair_polygon(poly):
-    """Apply Shapely buffer(0) to a self-intersecting polygon.
+    """Guarantee a simple (non-self-intersecting) polygon via Shapely buffer(0).
 
-    If the result has multiple components, select the largest by area."""
+    The camber-line ordering removes most self-intersections, but a few airfoils with
+    blunt/crossed trailing edges still order into a slightly self-intersecting loop, on
+    which gmsh emits zero triangles (even for the graded fallback). buffer(0) snaps such
+    loops to a valid polygon; if it splits into several pieces we keep the largest. Only
+    the tiny crossed TE region is affected, so the airfoil shape is preserved.
+    """
     p = Polygon(poly)
     if p.is_valid:
         return poly
@@ -130,7 +156,12 @@ def _mesh_once(poly, bbox, hwall, hfar, bl_thick, bl_ratio, use_bl):
     return V, F
 
 
-# Run each gmsh attempt in a subprocess to isolate meshing failures.
+# ── subprocess-guarded meshing ────────────────────────────────────────────────
+# gmsh's BoundaryLayer field can spin indefinitely in its internal 1D-edge-recovery
+# loop when the offset layers collide near a sharp trailing edge (inherent to BL
+# meshing on airfoils, not fixable by ordering). We therefore run every gmsh attempt
+# in a short-lived child process with a hard wall-clock timeout: if it hangs, the
+# child is killed and we fall back, so no sample can ever freeze the batch.
 
 def _mesh_worker(q, poly, bbox, hwall, hfar, bl_thick, bl_ratio, use_bl):
     try:
@@ -142,13 +173,13 @@ def _mesh_worker(q, poly, bbox, hwall, hfar, bl_thick, bl_ratio, use_bl):
 
 
 def _mesh_guarded(poly, bbox, hwall, hfar, bl_thick, bl_ratio, use_bl, timeout):
-    """Run one gmsh attempt in a child process, kill it if it exceeds `timeout` s.
+    """Run one gmsh attempt in a child process; kill it if it exceeds `timeout` s.
 
-    Returns (V, F, timed_out) (None, None, True) on hang, (None, None, False) on a
+    Returns (V, F, timed_out): (None, None, True) on hang, (None, None, False) on a
     clean no-triangle failure, or (V, F, False) on success.
     """
-    # spawn (not fork) the parent has imported torch/gmsh which start background
-    # threads, forking a multithreaded process gives the child inherited locked
+    # spawn (not fork): the parent has imported torch/gmsh which start background
+    # threads; forking a multithreaded process gives the child inherited locked
     # mutexes and it deadlocks in gmsh.initialize(). spawn starts a fresh interpreter
     # (imports only this lightweight numpy+scipy+gmsh module), sidestepping that.
     ctx = _mp.get_context("spawn")
@@ -173,11 +204,14 @@ def _mesh_guarded(poly, bbox, hwall, hfar, bl_thick, bl_ratio, use_bl, timeout):
 
 def build_v16_mesh(pos, sdf, hwall=0.0025, hfar=0.13, bl_thick=0.05, bl_ratio=1.25,
                    n_poly=220, min_tris=2000, bl_timeout=10.0, graded_timeout=15.0):
-    """Generate a mesh using a boundary-layer field and a graded far-field size.
+    """Anisotropic BL mesh: thin wall-normal layers on the airfoil, coarse far field.
 
-    Try decreasing boundary-layer thicknesses, then a graded mesh.
-    Returns vertex coordinates, triangular faces, wall flags, and a dictionary
-    containing the meshing method and boundary-layer thickness."""
+    Robust pipeline: simple-polygon airfoil ordering + arc-length resample, then a BL
+    thickness ladder (each attempt subprocess-guarded with a hard timeout so a spinning
+    gmsh cannot hang), and finally a graded (non-BL, still wall-refined) fallback so no
+    sample fails. Returns (V, F, wall_mask, info) where info records the method used
+    ('bl' with the accepted thickness, or 'graded') for dataset provenance.
+    """
     wall = np.where(sdf == 0.0)[0]
     poly = order_airfoil_camber(pos[wall])
     poly = _repair_polygon(poly)               # snap any residual self-intersection to a valid loop

@@ -13,13 +13,13 @@ class MLPSimple(nn.Sequential):
         """
         Parameters
         ----------
-        layer_sizes  Iterable[int]
+        layer_sizes : Iterable[int]
             A list of integers indicating size of each hidden layer.
-        dropout  float | None
+        dropout : float | None
             Dropout probability for each layer.
-        activation  {'relu', 'gelu', 'silu'}
+        activation : {'relu', 'gelu', 'silu'}
             Type of activation for MLP layers.
-        name  str
+        name : str
             Name of the layer.
         """
         super(MLPSimple, self).__init__()
@@ -67,18 +67,18 @@ class MLPTwoLayer(nn.Module):
 
         Parameters
         ----------
-        in_dim  int
+        in_dim : int
             Input dimension for first linear layer.
-        hid_dim  int
+        hid_dim : int
             Output dimension for first linear layer.
-        out_dim  int | None
+        out_dim : int | None
             Output dimension for second linear layer. If not specified
             the `in_dim` is used.
-        batch_norm  bool
+        batch_norm : bool
             Whether to use batch normalization between the linear layers.
-        activation  {'relu', 'silu', 'gelu'}
+        activation : {'relu', 'silu', 'gelu'}
             Activation functions.
-        dropout  float | None
+        dropout : float | None
             Dropout probability for between layers.
         """
         super(MLPTwoLayer, self).__init__()
@@ -111,7 +111,7 @@ class MLPTwoLayer(nn.Module):
 
         Parameters
         ----------
-        x  torch.Tensor
+        x : torch.Tensor
             Input tensor.
 
         Returns

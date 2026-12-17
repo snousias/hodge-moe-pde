@@ -12,17 +12,17 @@ def convert_functional_map_to_pointwise_map(C12, B1, B2):
 
     Parameters
     ----------
-    C12  np.ndarray
-        An array representing the functional map C12 S1 -> S2
-    B1  np.ndarray
+    C12 : np.ndarray
+        An array representing the functional map C12: S1 -> S2
+    B1 : np.ndarray
         The basis of S1
-    B2  np.ndarray
+    B2 : np.ndarray
         The basis of S2
 
     Returns
     -------
-    T21  np.ndarray
-        The pointwise map T21 S2 -> S1 (index 0-based)
+    T21 : np.ndarray
+        The pointwise map T21: S2 -> S1 (index 0-based)
     """
     if C12.shape[0] != B2.shape[1] or C12.shape[1] != B1.shape[1]:
         return -1
@@ -38,17 +38,17 @@ def convert_pointwise_map_to_functional_map(T12, B1, B2):
 
     Parameters
     ----------
-    T12  np.ndarray
-        An array representing a pointwise map T12 S1 -> S2
-    B1  np.ndarray
+    T12 : np.ndarray
+        An array representing a pointwise map T12: S1 -> S2
+    B1 : np.ndarray
         The basis of S1
-    B2  np.ndarray
+    B2 : np.ndarray
         The basis of S2
 
     Returns
     -------
-    C21  np.ndarray
-        The corresponding functional map C21 S2 -> S1
+    C21 : np.ndarray
+        The corresponding functional map C21: S2 -> S1
     """
     C21 = np.linalg.lstsq(B1, B2[T12, :], rcond=None)[0]
 
@@ -61,9 +61,9 @@ def prebuild_eigen_cache(mesh_paths: Dict[str, str], cache_dir: str) -> None:
 
     Parameters
     ----------
-    mesh_paths  Dict[str, str]
+    mesh_paths : Dict[str, str]
         A dictionary of mesh names to mesh paths.
-    cache_dir  str
+    cache_dir : str
         A path to a dicitonary to store eigencomputation results
 
     Returns
@@ -125,7 +125,7 @@ def all_pairs_geodesic_worker(verts, faces, i):
     """
     Estimate geodesic distances between all vertices.
 
-    TODO this re-does a ton of work, since it is called independently each time.
+    TODO: this re-does a ton of work, since it is called independently each time.
     Some custom C++ code could surely make it faster.
     """
     # need libigl for geodesic call
@@ -160,9 +160,9 @@ def prebuild_geo_cache(
 
     Parameters
     ----------
-    mesh_paths  Dict[str, str]
+    mesh_paths : Dict[str, str]
         A dictionary of mesh names to mesh paths.
-    cache_dir  str
+    cache_dir : str
         A path to a dicitonary to store eigencomputation results
 
     Returns
@@ -216,7 +216,7 @@ def prebuild_geo_cache(
         # we expect that this should be a symmetric matrix, but it might not be. Take the min of the symmetric values to make it symmetric
         result_dists = np.fmin(result_dists, np.transpose(result_dists))
 
-        # on rare occaisions MMP fails, yielding nan/inf, set it to the largest non-failed value if so
+        # on rare occaisions MMP fails, yielding nan/inf; set it to the largest non-failed value if so
         max_dist = np.nanmax(result_dists)
 
         geo_dists = np.nan_to_num(
@@ -240,19 +240,19 @@ def geodesic_label_errors(
 
     Parameters
     ----------
-    G_s  np.ndarray
+    G_s : np.ndarray
         A matrix with all-to-all geodesic distances.
-    vts_pred  np.ndarray
+    vts_pred : np.ndarray
         An array with predicted vertex labels.
-    vts_true  np.ndarray
+    vts_true : np.ndarray
         An array with true vertex labels.
-    area  float | None
+    area : float | None
         The total mesh area to be used for normalization. It is required
         if `normalization=area`.
 
     Returns
     -------
-    normalized_dists  np.ndarray
+    normalized_dists : np.ndarray
         Geodesic distance errors between predicted and true labels.
     """
     _norm = ("diameter", "area")

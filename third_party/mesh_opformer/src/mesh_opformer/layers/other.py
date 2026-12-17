@@ -46,9 +46,9 @@ def _handle_layer_layout(N_h, layer_layout):
 
     Parameters
     ----------
-    N_h  int
+    N_h : int
         Number of total `HodgeFormer` layers.
-    layer_layout  str
+    layer_layout : str
         A string indicating how the hodgeformer and transformer layers are
         interleaved.
     """
@@ -67,7 +67,7 @@ def _define_layer_layout_condition(layer_layout):
     """
     Define layer layout condition.
 
-    DEPRECATED NOT USED
+    DEPRECATED: NOT USED
     """
     h, b, _ = layer_layout
 

@@ -1,7 +1,28 @@
-"""Hodge-Laplacian refinement of vertex representations followed by field readout.
+"""
+hodge_decoder.py
+================
+A **Hodge decoder** — it produces the final per-vertex output fields by decoding the encoder latent
+*through the discrete Hodge–Laplacian* (the encoder's core operator), instead of a plain pointwise MLP
+or a cross-field self-attention head.
 
-HodgeDecoder.forward(h, x_e, d_0, v_idx, e_idx) returns (B,N,out_channels).
-The vertex and edge features parameterize Gaussian star operators."""
+Insight reused from the encoder
+-------------------------------
+The PSD-Hodge encoder evolves the vertex stream by the discrete Hodge–Laplacian
+``L₀ = ⋆₀⁻¹ · d₀ᵀ · ⋆₁ · d₀`` with learned **symmetric-positive-definite Gaussian (RBF) Hodge stars**
+(tied query=key, ``⋆ = (1−β)I + βŜ``, ``Ŝ = D^{-1/2} W D^{-1/2}``, ``β = ½·sigmoid(θ) ∈ (0,½)`` → SPD).
+This decoder applies the *same* operator as a geometry-aware **decode refinement** of the latent, so the
+predicted fields inherit the mesh's discrete differential structure (a smooth, geometry-consistent
+solution rather than an unconstrained pointwise regression), and only then reads out the fields.
+
+It is self-contained (the ``psd_star`` helper and the Laplace refinement live here) so the package has no
+dependency on any experiment/case file. Purely **additive** — it does not touch any existing module.
+
+Interface
+---------
+``HodgeDecoder(d, d_e, out_channels=4, …).forward(h, x_e, d_0, v_idx, e_idx) -> (B, N, out_channels)``
+where ``h`` is the encoder's per-vertex latent, ``x_e`` the edge-stream latent (feeds the ⋆₁ kernel),
+``d_0`` the vertex→edge incidence (sparse), and ``v_idx``/``e_idx`` the neighbour-window supports.
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -13,7 +34,7 @@ _ACT = {"relu": nn.ReLU, "gelu": nn.GELU, "silu": nn.SiLU}
 
 
 def _gather(x, idx):
-    """x (b,h,N,d), idx (N,W) long (−1 pad) → (b,h,N,W,d) via advanced indexing on the N axis."""
+    """x:(b,h,N,d), idx:(N,W) long (−1 pad) → (b,h,N,W,d) via advanced indexing on the N axis."""
     safe = idx.clamp(min=0)
     return x[:, :, safe, :]
 
@@ -21,11 +42,11 @@ def _gather(x, idx):
 def psd_star(x, phi, idx, log_sigma, theta_beta):
     """One symmetric-PSD Gaussian Hodge star applied to values ``x`` (identical to the encoder's).
 
-    x          (b,h,N,d)  values to smooth (a k-form on the N k-cells).
-    phi        (b,h,N,p)  tied query=key kernel features.
-    idx        (N,W)      neighbour indices, −1 padded, self included (ring 0) so w_ii = 1.
-    log_sigma  (h,)       per-head log bandwidth  (σ = softplus(log_sigma)).
-    theta_beta (h,)       per-head mixing logit   (β = ½·sigmoid(θ) ∈ (0,½) → SPD).
+    x         : (b,h,N,d)  values to smooth (a k-form on the N k-cells).
+    phi       : (b,h,N,p)  tied query=key kernel features.
+    idx       : (N,W)      neighbour indices, −1 padded; self included (ring 0) so w_ii = 1.
+    log_sigma : (h,)       per-head log bandwidth  (σ = softplus(log_sigma)).
+    theta_beta: (h,)       per-head mixing logit   (β = ½·sigmoid(θ) ∈ (0,½) → SPD).
     """
     b, h, N, d = x.shape
     W = idx.shape[1]
@@ -49,11 +70,11 @@ def psd_star(x, phi, idx, log_sigma, theta_beta):
 
 
 class HodgeLaplaceRefine(nn.Module):
-    """One discrete Hodge–Laplacian refinement of a vertex stream
+    """One discrete Hodge–Laplacian refinement of a vertex stream:
     ``x_v ↦ ⋆₀⁻¹ · d₀ᵀ · ⋆₁ · d₀ · x_v`` with learned symmetric-PSD Gaussian stars.
 
     This is the encoder's vertex operator reused as a decode step. The two ``d₀`` lifts are exact
-    (sparse, per head, fp32), the two stars (``⋆₁`` on edges, ``⋆₀⁻¹`` on vertices) are learned RBF
+    (sparse, per head, fp32); the two stars (``⋆₁`` on edges, ``⋆₀⁻¹`` on vertices) are learned RBF
     diffusions. The edge kernel features come from the edge-stream latent ``x_e``.
     """
 
@@ -88,17 +109,17 @@ class HodgeLaplaceRefine(nn.Module):
         v_phi_inv = self._heads(self.v_phi_inv, x_v, self.p)     # (b,h,N_v,p)
 
         _x = v_V
-        # d₀  lift 0-form (vertices) -> 1-form (edges), exact sparse op, per head, fp32.
+        # d₀ : lift 0-form (vertices) -> 1-form (edges), exact sparse op, per head, fp32.
         with torch.autocast(_x.device.type, dtype=torch.bfloat16, enabled=False):
             _x = _x.float()
             _x = torch.stack([torch.bmm(d_0, _x[:, i, ...]) for i in range(h)], dim=1)
-        # ⋆₁  learned symmetric-PSD edge star.
+        # ⋆₁ : learned symmetric-PSD edge star.
         _x = psd_star(_x, e_phi, e_idx, self.e_log_sigma, self.e_theta_beta)
-        # d₀ᵀ  co-boundary back to vertices.
+        # d₀ᵀ : co-boundary back to vertices.
         with torch.autocast(_x.device.type, dtype=torch.bfloat16, enabled=False):
             _x = _x.float()
             _x = torch.stack([torch.bmm(d_0.transpose(-2, -1), _x[:, i, ...]) for i in range(h)], dim=1)
-        # ⋆₀⁻¹  learned symmetric-PSD vertex star (own feature φ').
+        # ⋆₀⁻¹ : learned symmetric-PSD vertex star (own feature φ').
         _x = psd_star(_x, v_phi_inv, v_idx, self.v_log_sigma, self.v_theta_beta)
 
         out = _x.transpose(1, 2).contiguous().view(x_v.size(0), x_v.size(1), h * dh)
@@ -108,7 +129,7 @@ class HodgeLaplaceRefine(nn.Module):
 class _CrossFieldBlock(nn.Module):
     """Pre-norm multi-head self-attention over the field-token axis + position-wise FFN.
 
-    Optional field-coupling stage the ``out_channels`` fields (u_x, u_y, p, ν_t on the RANS task) are
+    Optional field-coupling stage: the ``out_channels`` fields (u_x, u_y, p, ν_t on the RANS task) are
     physically coupled, so after the geometry-aware Hodge refinement we let their per-vertex tokens
     attend to each other before read-out.
     """
@@ -121,7 +142,7 @@ class _CrossFieldBlock(nn.Module):
         A = _ACT[activation]
         self.ff = nn.Sequential(nn.Linear(d, d_hidden), A(), nn.Linear(d_hidden, d))
 
-    def forward(self, x):                                         # x (B*N, C, d)
+    def forward(self, x):                                         # x: (B*N, C, d)
         y = self.n1(x)
         x = x + self.attn(y, y, y, need_weights=False)[0]
         x = x + self.ff(self.n2(x))
@@ -131,21 +152,21 @@ class _CrossFieldBlock(nn.Module):
 class HodgeDecoder(nn.Module):
     """Decode the encoder latent into ``out_channels`` per-vertex fields through the Hodge–Laplacian.
 
-    Pipeline ``n_hodge`` pre-norm-residual Hodge–Laplacian refinements of the vertex latent
+    Pipeline: ``n_hodge`` pre-norm-residual Hodge–Laplacian refinements of the vertex latent
     (geometry-aware spatial coupling, reusing the encoder's SPD-Hodge operator) → per-vertex field
     tokens (latent + learned per-field embedding) → optional cross-field attention (``cross_field``)
     → shared read-out MLP → ``(B, N, out_channels)``.
 
     Parameters
     ----------
-    d           encoder latent width (vertex stream).
-    d_e         edge-stream latent width (feeds the ⋆₁ kernel features).
-    out_channels  number of output fields.
-    n_hodge     number of Hodge–Laplacian decode refinements.
-    h           heads inside each Hodge star.
-    cross_field if True, add one cross-field attention block over the field tokens.
-    dec_heads / d_hidden  cross-field attention heads / FFN width (used iff cross_field).
-    readout_hidden  hidden width of the shared per-field read-out MLP.
+    d          : encoder latent width (vertex stream).
+    d_e        : edge-stream latent width (feeds the ⋆₁ kernel features).
+    out_channels : number of output fields.
+    n_hodge    : number of Hodge–Laplacian decode refinements.
+    h          : heads inside each Hodge star.
+    cross_field: if True, add one cross-field attention block over the field tokens.
+    dec_heads / d_hidden : cross-field attention heads / FFN width (used iff cross_field).
+    readout_hidden : hidden width of the shared per-field read-out MLP.
     """
 
     def __init__(self, d, d_e, out_channels=4, n_hodge=2, h=4, dropout=0.1, activation="gelu",
@@ -166,7 +187,7 @@ class HodgeDecoder(nn.Module):
         self.readout = nn.Sequential(nn.Linear(d, readout_hidden), A(),
                                      nn.Linear(readout_hidden, 1))  # shared across field tokens
 
-    def forward(self, h, x_e, d_0, v_idx, e_idx):                # h (B, N, d)
+    def forward(self, h, x_e, d_0, v_idx, e_idx):                # h: (B, N, d)
         for blk, nrm in zip(self.refine, self.refine_norm):
             h = h + blk(nrm(h), x_e, d_0, v_idx, e_idx)          # pre-norm residual Hodge refinement
         B, N, d = h.shape
@@ -180,10 +201,33 @@ class HodgeDecoder(nn.Module):
 
 
 class HodgeToTransformerDecoder(nn.Module):
-    """Hodge-Laplacian refinements followed by global linear-transformer blocks and field readout.
+    """**Hodge → linear-transformer** decode pipeline: *smooth (variational) → sharpen (precise)*.
 
-    n_transformer_dec specifies the number of transformer blocks.
-    attn_basic_kw supplies their attention configuration."""
+    Rationale
+    ---------
+    The Hodge–Laplacian refinement ``⋆₀⁻¹ d₀ᵀ ⋆₁ d₀`` is a **diffusion**: it minimises a Dirichlet
+    energy, so it yields a smooth, geometry-consistent field but **over-smooths** the sharp structures
+    that dominate the error (suction-peak pressure, wake ν_t) — exactly the failure of the pure
+    ``HodgeDecoder``. We therefore split the decode into two stages, moving from a *variational* to a
+    *precise* solution:
+
+        h → [ n_hodge Hodge–Laplacian refinements ]              # VARIATIONAL — smooth geometry-aware prior
+          → [ n_transformer_dec global LINEAR-transformer blocks ]  # PRECISE — data-driven residual that
+                                                                    #   restores the high-frequency detail
+                                                                    #   the diffusion washed out
+          → per-vertex field tokens (+ optional cross-field attention) → shared read-out → (B, N, C)
+
+    Stage 1 (the encoder's SPD-Hodge operator, reused) produces a physically-consistent low-frequency
+    field; stage 2 is the **same linear transformer the encoder uses**
+    (``attn_type='full-linear-fast-transformers'``), here as a decode-side correction that carries the
+    smooth prior toward a precise field. Purely additive — ``HodgeDecoder`` is untouched.
+
+    Parameters (differences from ``HodgeDecoder``)
+    ----------
+    n_transformer_dec : number of global linear-transformer decode blocks (the sharpening stage).
+    attn_basic_kw     : attention kwargs for those blocks; defaults to the encoder's linear-attention
+                        config (``{'h': dec_heads, 'attn_type': 'full-linear-fast-transformers'}``).
+    """
 
     def __init__(self, d, d_e, out_channels=4, n_hodge=2, h=4,
                  n_transformer_dec=2, attn_basic_kw=None, d_hidden=256,
@@ -215,11 +259,11 @@ class HodgeToTransformerDecoder(nn.Module):
         self.readout = nn.Sequential(nn.Linear(d, readout_hidden), A(),
                                      nn.Linear(readout_hidden, 1))  # shared across field tokens
 
-    def forward(self, h, x_e, d_0, v_idx, e_idx):                # h (B, N, d)
+    def forward(self, h, x_e, d_0, v_idx, e_idx):                # h: (B, N, d)
         # Stage 1 — Hodge smoothing (variational, geometry-aware).
         for blk, nrm in zip(self.refine, self.refine_norm):
             h = h + blk(nrm(h), x_e, d_0, v_idx, e_idx)          # pre-norm residual Hodge refinement
-        # Stage 2 — linear-transformer sharpening (global, over vertices, same op as the encoder).
+        # Stage 2 — linear-transformer sharpening (global, over vertices; same op as the encoder).
         for tf in self.transformers:
             h = tf(h, idx=v_idx, mask=None)
         h = self.mid_norm(h)

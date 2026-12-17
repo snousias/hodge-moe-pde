@@ -22,9 +22,9 @@ def shrinkage_operator(arr, tau):
 
     Parameters
     ----------
-    arr  ArrayLike
+    arr : ArrayLike
         A numpy array to apply shrinkage on.
-    tau  ArrayLike
+    tau : ArrayLike
         Shrinkage value to apply. Must be broadcastable with `arr`,
         i.e. a scalar or an array of same shape with `arr`.
 
@@ -50,9 +50,9 @@ def singular_value_thresholding_operator(a, tau):
 
     Parameters
     ----------
-    a  ArrayLike
+    a : ArrayLike
         A 2D array to apply the operator on.
-    tau  float
+    tau : float
         Threshold value to compare singular values with.
 
     Returns
@@ -60,7 +60,7 @@ def singular_value_thresholding_operator(a, tau):
     ArrayLike
         A 2D array on which singular values have been thresholded.
     """
-    # Splitting a matrix (m, n) into matrices with shapes
+    # Splitting a matrix (m, n) into matrices with shapes:
     #   ((m, n), (n, n), (n, n))
     U, s, Vh = np.linalg.svd(a, full_matrices=False)
 
@@ -86,7 +86,7 @@ class RobustPCA:
 
     where |o|. is the nuclear norm and |o|1 the l1 norm. The above
     optimization problem is handled in the paper with ALM (Augmented
-    Lagrange Multipliers)
+    Lagrange Multipliers):
 
     `Robust Principal Component Analysis`
     `https://arxiv.org/pdf/0912.3599.pdf`
@@ -99,11 +99,11 @@ class RobustPCA:
 
         Parameters
         ----------
-        D  ArrayLike
+        D : ArrayLike
             A 2D
-        mu  float
+        mu : float
 
-        lmbda  float
+        lmbda : float
         """
         self.D = D
 
@@ -126,11 +126,11 @@ class RobustPCA:
 
         Parameters
         ----------
-        tol  float | None
+        tol : float | None
             Convergence tolerance to end the optimization process.
-        max_iter  int
+        max_iter : int
             Maximum number of iterations.
-        verbose  int
+        verbose : int
             Verbosity level for the fit procedure.
         """
         err = np.Inf
@@ -165,7 +165,7 @@ class RobustPCA:
             if verbose > 0:
 
                 if (i % 100) == 0 or i > max_iter or err <= tol:
-                    print("iteration {0}, error {1}".format(i, err))
+                    print("iteration: {0}, error: {1}".format(i, err))
 
         self.L = Lk
         self.S = Sk
@@ -189,7 +189,7 @@ class RobustPCA:
         ymin = np.nanmin(self.D)
         ymax = np.nanmax(self.D)
 
-        print("ymin {0}, ymax {1}".format(ymin, ymax))
+        print("ymin: {0}, ymax: {1}".format(ymin, ymax))
 
         numplots = min(n, nrows * ncols)
 
@@ -215,9 +215,9 @@ def robust_pca(X, mu=None, lambd=None, tol=None, max_iter=1000, verbose=0):
 
     Parameters
     ----------
-    tol  float
+    tol : float
         Convergence tolerance to end the optimization process.
-    max_iter  int
+    max_iter : int
         Maximum number of iterations.
     """
     if lambd is None:
@@ -243,7 +243,7 @@ def robust_pca(X, mu=None, lambd=None, tol=None, max_iter=1000, verbose=0):
 
     for i in range(max_iter):
 
-        # ADMM step update L and S
+        # ADMM step: update L and S
 
         # D - Sk - Yk * 1/mu
         Lk = singular_value_thresholding_operator(X - Sk + (Yk * mu_inv), mu_inv)
@@ -260,7 +260,7 @@ def robust_pca(X, mu=None, lambd=None, tol=None, max_iter=1000, verbose=0):
         if verbose > 0:
 
             if (i % 100) == 0 or i > max_iter or err <= tol:
-                print("iteration {0}, error {1}".format(iter, err))
+                print("iteration: {0}, error: {1}".format(iter, err))
 
         if err <= tol:
             break

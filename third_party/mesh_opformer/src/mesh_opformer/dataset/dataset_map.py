@@ -26,18 +26,18 @@ from .utils import (
 )
 
 try:
-    from mesh_sim.mesh import (  # pyright ignore[reportMissingImports]
+    from mesh_sim.mesh import (  # pyright: ignore[reportMissingImports]
         MeshSignedIncidenceMatrices,
     )
     from mesh_sim.utils import (
         read_obj,
         read_off,
         read_ply,
-    )  # pyright ignore[reportMissingImports]
+    )  # pyright: ignore[reportMissingImports]
     from mesh_sim.utils.open3d import build_o3d_mesh
     from mesh_sim.utils_ml import (
         extract_mesh_features,
-    )  # pyright ignore[reportMissingImports]
+    )  # pyright: ignore[reportMissingImports]
 except ImportError:
     raise ImportError("Need to install mesh-sim library first.")
 
@@ -62,19 +62,19 @@ class MeshMapDataset(Dataset):
 
         Parameters
         ----------
-        paths  List[str]
+        paths : List[str]
             A list of mesh paths.
-        labels  List[str]
+        labels : List[str]
             A list of mesh labels.
-        weights  Iterable[float]
+        weights : Iterable[float]
             Class weights to take into consideration during training.
-        transforms  List[str] | None
+        transforms : List[str] | None
             Transformations to be applied on the input mesh data.
-        task  str
+        task : str
             Based on the `task` different input data parsing.
-        num_classes int | None
+        num_classes: int | None
             Number of classes. if not available then infer from `labels`.
-        extract_kw  Dict
+        extract_kw : Dict
             Kwargs to be passed in mesh feature extraction.
         """
         super().__init__()
@@ -122,31 +122,31 @@ class MeshMapDataset(Dataset):
 
         Parameters
         ----------
-        idx  int
+        idx : int
             Indicates a sample of the dataset
 
         Returns
         -------
         Tuple
-            A tuple of tensors representing a mesh. Includes
-            * `x_v`, `x_e`, `x_f`  features on vertices, edges and faces
-            * `d_0`, `d_1`  edge-vertex, face-edge incidence matrices
-            * `v_idx`, `e_idx`, `f_idx`  neighborhoods on vertices, edges & faces
-        label  torch.tensor
+            A tuple of tensors representing a mesh. Includes:
+            * `x_v`, `x_e`, `x_f` : features on vertices, edges and faces
+            * `d_0`, `d_1` : edge-vertex, face-edge incidence matrices
+            * `v_idx`, `e_idx`, `f_idx` : neighborhoods on vertices, edges & faces
+        label : torch.tensor
             Output classification label.
-        weights  torch.tensor
+        weights : torch.tensor
             Global weights computed once at initialization to scale the loss.
             (Deprecated as they are calculated outside the Dataset class)
         """
         path = self.paths[idx]
 
-        # if path.endswith(".obj")
+        # if path.endswith(".obj"):
         #     loader = read_obj
 
-        # elif path.endswith(".off")
+        # elif path.endswith(".off"):
         #     loader = read_off
 
-        # elif path.endswith(".ply")
+        # elif path.endswith(".ply"):
         #     loader = read_ply
 
         vertices, faces = pp3d.read_mesh(path)

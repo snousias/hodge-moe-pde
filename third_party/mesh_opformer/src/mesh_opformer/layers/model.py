@@ -35,56 +35,56 @@ def build_mesh_opformer_model(
     attn_kw: Dict = {},
     attn_basic_kw: Dict = {},
     task_kw: Dict = {},
-    # h int = 8,
-    # attn_sym bool = True,
-    # attn_norm bool = False,
-    # hodge_diag bool = True,
-    # attn_acc bool = True,
-    # attn_mask bool = False,
-    # dropout_attn float | None = None,
+    # h: int = 8,
+    # attn_sym: bool = True,
+    # attn_norm: bool = False,
+    # hodge_diag: bool = True,
+    # attn_acc: bool = True,
+    # attn_mask: bool = False,
+    # dropout_attn: float | None = None,
 ) -> nn.Module:
     """
     Builder function for a Mesh OpFormer model.
 
     Parameters
     ----------
-    v_in  int
+    v_in : int
         Input dimensionality of vertex features.
-    e_in  int
+    e_in : int
         Input dimensionality of edge features.
-    f_in  int
+    f_in : int
         Input dimensionality of face features.
-    d_v  int
+    d_v : int
         Dimensionality of vertex embeddings.
-    d_e  int
+    d_e : int
         Dimensionality of edge embeddings.
-    d_f  int
+    d_f : int
         Dimensionality of face embeddings.
-    d_hidden  int
+    d_hidden : int
         Dimensionality of feed-forward hidden layer.
-    N  int
+    N : int
         Number of layers.
-    dropout  float
+    dropout : float
         Dropout probability.
-    modes  str
+    modes : str
         The mesh elements 'v', 'e' or 'f' on which attention operations
         will be defined. Any combination of these flags is valid, e.g.
         "ve" creates learnable layers for nodes and edges.
-    embed_type  {'linear', 'neighbor'}
+    embed_type : {'linear', 'neighbor'}
         The type of input embedding layer to apply.
-    attn_type  {'hodge', 'simple'}
-        Type of attention layer to use The 'hodge' attention layer
+    attn_type : {'hodge', 'simple'}
+        Type of attention layer to use: The 'hodge' attention layer
         estimates hodge operators with attention. The 'simple' attention
         operator.
-    task_type  {'classification', 'encode'}
+    task_type : {'classification', 'encode'}
         The task head to add to the transformer layer.
-    embed_kw  Dict
+    embed_kw : Dict
         Keyword arguments to pass to the embedding layer.
-    attn_kw  Dict
+    attn_kw : Dict
         Keyword arguments to pass to the Hodge attention layer.
-    attn_basic_kw  Dict
+    attn_basic_kw : Dict
         Keyword arguments to pass to the Basic attention layer.
-    task_kw  Dict
+    task_kw : Dict
         Keyword arguments to pass to the task head layer.
 
     Returns
@@ -157,7 +157,8 @@ def build_mesh_opformer_model(
     else:
         raise ValueError("No other task is supported yet.")
 
-    # Initialize model parameters.
+    # This was important from their code.
+    # Initialize parameters with Glorot / fan_avg.
     for p in model.parameters():
         if p.dim() > 1:
             nn.init.xavier_uniform_(p)
